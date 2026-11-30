@@ -30,6 +30,8 @@ The Document Agent retrieves PDF passages with page citations. The SQL Agent que
 
 The local `docs/plan.md` covers the high-level and low-level design, database schema and roles, module boundaries, evaluation gates and delivery milestones.
 
+[V1 pilot scope and release targets](v1-pilot-scope.md) records the proposed question scope, reporting definitions, accountable reviewers and release targets for DEV-76. Business review and approval are pending.
+
 ## Technology
 
 | Component | Choice |
