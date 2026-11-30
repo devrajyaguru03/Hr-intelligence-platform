@@ -1,0 +1,43 @@
+[project]
+name = "hr-intelligence-platform"
+version = "0.1.0"
+description = "Multi-tenant HR intelligence platform"
+readme = "README.md"
+requires-python = ">=3.13,<3.16"
+dependencies = [
+    "deepeval==4.3.6",
+    "fastapi==0.165.0",
+    "fastmcp==4.2.6",
+    "google-genai==3.6.1",
+    "groq==1.7.0",
+    "httpx==0.29.0",
+    "langchain==1.5.2",
+    "langchain-google-genai==4.5.3",
+    "langchain-groq==1.2.1",
+    "langgraph==1.2.24",
+    "langgraph-checkpoint-postgres==3.2.1",
+    "langsmith==0.16.3",
+    "pgvector==0.5.1",
+    "psycopg[binary,pool]==3.3.9",
+    "pypdf==7.2.0",
+    "PyJWT[crypto]==2.15.1",
+    "python-multipart==0.0.34",
+    "sqlglot==30.35.0",
+    "uvicorn==0.55.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/hr_intelligence_platform"]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
