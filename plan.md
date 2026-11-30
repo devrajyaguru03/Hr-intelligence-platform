@@ -1,4 +1,4 @@
-# HR Intelligence Platform architecture
+# Company Intelligence Platform architecture
 
 **Design decision.** Build a modular Python application with two Deep Agents. The Document Agent answers from authorized PDF passages. The SQL Agent answers from curated HR reporting views. A bounded LangGraph workflow can use either or both for a single question. For example, “What is our leave policy, and how many people used leave last quarter?” needs a policy citation and a dated aggregate. The response must identify which evidence supports each claim.
 

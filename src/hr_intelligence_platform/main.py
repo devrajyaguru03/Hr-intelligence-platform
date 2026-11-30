@@ -1,9 +1,9 @@
-"""Application entry point for the HR Intelligence Platform API."""
+"""Application entry point for the Company Intelligence Platform API."""
 
 from fastapi import FastAPI
 
 app = FastAPI(
-    title="HR Intelligence Platform",
+    title="Company Intelligence Platform",
     version="0.1.0",
     description="Evidence-grounded answers over authorized company data.",
 )

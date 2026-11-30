@@ -1,8 +1,76 @@
-# HR Intelligence Platform
+# Company Intelligence Platform
 
-A multi-tenant AI assistant for company leaders. Ask questions in plain English and get evidence-grounded answers from business data and company documents.
+A company intelligence assistant designed to answer questions using authorized PDF documents and structured business data. The target system combines two Deep Agents with a Streamlit frontend, FastAPI backend and PostgreSQL with pgvector.
 
-> **Project status:** Early development. FastAPI provides a `/health` endpoint, and Docker Compose provides local PostgreSQL with pgvector. The [architecture and implementation plan](plan.md) describes the target system.
+## Development status
+
+The current implementation includes a FastAPI health endpoint, Docker Compose for PostgreSQL 17 with pgvector, and connection adapters for application, ingestion, retrieval and reporting roles. Streamlit, the two Deep Agents, ingestion workflows, authorization policies and LangSmith evaluations are planned milestones.
+
+## Target architecture
+
+```mermaid
+flowchart TB
+    UI["Streamlit"] --> API["FastAPI · identity and authorization"]
+    API --> G["LangGraph question workflow"]
+    G --> D["Document Deep Agent"]
+    G --> S["SQL Deep Agent"]
+    D --> V[("Authorized PDF passages · pgvector")]
+    S --> R[("Approved reporting views · PostgreSQL")]
+    D --> A["Verify evidence and compose answer"]
+    S --> A
+    A --> API
+    API --> J[("PostgreSQL · PDF ingestion jobs")]
+    J --> W["LangGraph worker · extract, chunk, embed"]
+    W --> V
+    G -.-> L["LangSmith · tracing and evaluations"]
+    W -.-> L
+```
+
+The Document Agent retrieves PDF passages with page citations. The SQL Agent queries approved reporting metrics. LangGraph coordinates questions that need either source or both. A separate worker processes PDF uploads and publishes complete document versions.
+
+Read [plan.md](plan.md) for the high-level and low-level design, database schema and roles, module boundaries, evaluation gates and delivery milestones.
+
+## Technology
+
+| Component | Choice |
+| --- | --- |
+| Frontend | Streamlit |
+| Backend | FastAPI and Uvicorn |
+| Agent framework | Deep Agents SDK and LangChain |
+| Workflows | LangGraph |
+| Database and vector search | PostgreSQL 17 and pgvector |
+| Database access | psycopg 3 connection pools |
+| PDF extraction | pypdf |
+| Observability and evaluations | LangSmith |
+| Development | Python, uv, Docker Compose and pytest |
+
+## Run the current API
+
+Install Python compatible with `pyproject.toml` (>=3.13, <3.16) and uv. From the repository root, run
+
+```bash
+uv sync --locked
+uv run uvicorn hr_intelligence_platform.main:app --reload
+```
+
+Open [API documentation](http://127.0.0.1:8000/docs) or request `GET http://127.0.0.1:8000/health`. A healthy process returns `{"status":"ok"}`. This endpoint checks API liveness.
+
+## Tests
+
+```bash
+uv run pytest -q
+```
+
+Database integration tests require `HR_RUN_DB_TESTS=1` and the four role DSNs below in the test process environment. Use a dedicated test database with pgvector enabled and provisioned test logins.
+
+| Environment variable | Connection role |
+| --- | --- |
+| `APP_DATABASE_URL` | Application metadata and jobs |
+| `INGEST_DATABASE_URL` | PDF ingestion and vector writes |
+| `RETRIEVAL_DATABASE_URL` | Authorized document reads |
+| `REPORTING_DATABASE_URL` | Approved reporting reads |
+
+The connectors bind tenant and principal IDs per transaction. Retrieval and reporting transactions are read-only. Database grants, row-level policies and API authentication are part of the data-foundation milestone.
 
 ## Local database setup
 
@@ -69,12 +137,20 @@ SELECT * FROM local_persistence_check;
 DROP TABLE local_persistence_check;
 ```
 
-## Architecture and implementation
+## Repository layout
 
-[Read the architecture plan and diagrams](plan.md) for the Streamlit frontend, FastAPI backend, Document and SQL Deep Agents, PDF ingestion worker, database roles, and LangSmith release gates.
+```text
+src/hr_intelligence_platform/
+  main.py                    FastAPI entry point
+  adapters/postgres.py       Role-specific PostgreSQL connectors
+tests/                       Health and connector checks
+docker/postgres/init/         pgvector initialization
+compose.yaml                 Local PostgreSQL service
+plan.md                      Architecture and implementation plan
+```
 
-The current API serves `GET /health`. The PostgreSQL connector module supports application, ingestion, retrieval, and reporting roles. Role provisioning, agent workflows, and the UI are planned milestones.
+## Project tracking
 
-## Repository
+[GitHub repository](https://github.com/devrajyaguru03/company-intelligence-platform) · [Company Intelligence Platform on Linear](https://linear.app/dev-rajyaguru/project/company-intelligence-platform-a21d4df33fa0)
 
-Implementation issues and milestones are tracked in the [Linear project](https://linear.app/dev-rajyaguru/project/hr-intelligence-platform-3b2868bd81e7).
+The delivery sequence covers the data foundation, PDF ingestion, two-agent question workflow and production release with evaluation gates.
