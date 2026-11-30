@@ -28,7 +28,7 @@ flowchart TB
 
 The Document Agent retrieves PDF passages with page citations. The SQL Agent queries approved reporting metrics. LangGraph coordinates questions that need either source or both. A separate worker processes PDF uploads and publishes complete document versions.
 
-Read [plan.md](plan.md) for the high-level and low-level design, database schema and roles, module boundaries, evaluation gates and delivery milestones.
+The local `docs/plan.md` covers the high-level and low-level design, database schema and roles, module boundaries, evaluation gates and delivery milestones.
 
 ## Technology
 
@@ -146,7 +146,9 @@ src/hr_intelligence_platform/
 tests/                       Health and connector checks
 docker/postgres/init/         pgvector initialization
 compose.yaml                 Local PostgreSQL service
-plan.md                      Architecture and implementation plan
+docs/README.md               Project overview and setup
+docs/plan.md                 Local architecture and implementation plan
+docs/AGENTS.md               Local coding agent instructions
 ```
 
 ## Project tracking

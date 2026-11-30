@@ -2,7 +2,7 @@
 name = "hr-intelligence-platform"
 version = "0.1.0"
 description = "Company intelligence platform with document and SQL agents"
-readme = "README.md"
+readme = "docs/README.md"
 requires-python = ">=3.13,<3.16"
 dependencies = [
     "fastapi==0.165.0",

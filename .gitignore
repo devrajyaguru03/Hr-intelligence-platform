@@ -14,3 +14,7 @@ build/
 
 # macOS metadata.
 .DS_Store
+
+# Local project documents.
+/docs/AGENTS.md
+/docs/plan.md
