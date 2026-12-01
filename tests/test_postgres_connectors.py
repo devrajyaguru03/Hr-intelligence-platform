@@ -15,6 +15,7 @@ def test_missing_role_configuration(monkeypatch, role):
         PostgresConnector(role)
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("role", DatabaseRole)
 def test_scoped_transaction(role):
     if os.getenv("HR_RUN_DB_TESTS") != "1":
@@ -36,3 +37,53 @@ def test_scoped_transaction(role):
             assert not conn.execute("SELECT current_setting('app.tenant_id', true)").fetchone()[0]
     finally:
         connector.pool.close()
+
+
+@pytest.mark.parametrize("role", DatabaseRole)
+@pytest.mark.parametrize("value", ["", None])
+def test_empty_configuration_does_not_open_pool(
+    monkeypatch: pytest.MonkeyPatch, role: DatabaseRole, value: str | None
+) -> None:
+    """Reject absent role configuration before constructing a database pool."""
+    from unittest.mock import Mock
+
+    pool = Mock()
+    monkeypatch.setattr("hr_intelligence_platform.adapters.postgres.ConnectionPool", pool)
+    if value is None:
+        monkeypatch.delenv(role.value, raising=False)
+    else:
+        monkeypatch.setenv(role.value, value)
+    with pytest.raises(ValueError) as error:
+        PostgresConnector(role)
+    assert str(error.value) == f"Missing database configuration: {role.value}"
+    pool.assert_not_called()
+
+
+@pytest.mark.parametrize("role", DatabaseRole)
+def test_role_pool_configuration(
+    monkeypatch: pytest.MonkeyPatch, role: DatabaseRole
+) -> None:
+    """Construct lazy, bounded pools with vector support only where required."""
+    from unittest.mock import Mock
+
+    from pgvector.psycopg import register_vector
+
+    pool = Mock()
+    monkeypatch.setattr("hr_intelligence_platform.adapters.postgres.ConnectionPool", pool)
+    # A password-free synthetic DSN avoids network calls and credential fixtures.
+    dsn = "host=localhost dbname=synthetic_test"
+    monkeypatch.setenv(role.value, dsn)
+    connector = PostgresConnector(role, max_connections=2)
+    pool.assert_called_once_with(
+        dsn,
+        min_size=1,
+        max_size=2,
+        timeout=5,
+        open=False,
+        kwargs={"autocommit": True, "connect_timeout": 5},
+        configure=register_vector
+        if role in (DatabaseRole.INGESTION, DatabaseRole.RETRIEVAL)
+        else None,
+    )
+    assert connector.pool is pool.return_value
+    assert connector.role == role
