@@ -1,0 +1,29 @@
+"""Expected application failures shared across adapters and API handlers."""
+
+
+class ApplicationError(Exception):
+    """Base for expected application failures."""
+
+
+class InaccessibleObject(ApplicationError):
+    """Object is missing, revoked or outside the verified scope."""
+
+
+class UnsupportedMetric(ApplicationError):
+    """Metric or requested grouping is unavailable in the scoped catalog."""
+
+
+class UnsupportedUpload(ApplicationError):
+    """Uploaded content is not an accepted PDF."""
+
+
+class UploadTooLarge(ApplicationError):
+    """Upload exceeds the configured byte limit."""
+
+
+class ProviderUnavailable(ApplicationError):
+    """An external provider is temporarily unavailable."""
+
+
+class LeaseLost(ApplicationError):
+    """The worker no longer holds the current lease."""

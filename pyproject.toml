@@ -13,6 +13,7 @@ dependencies = [
     "langsmith==0.16.3",
     "pgvector==0.5.1",
     "psycopg[binary,pool]==3.3.9",
+    "pydantic==2.14.4",
     "pypdf==7.2.0",
     "PyJWT[crypto]==2.15.1",
     "python-multipart==0.0.34",
