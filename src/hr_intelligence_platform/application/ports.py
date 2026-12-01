@@ -1,0 +1,88 @@
+"""Capability-specific adapter interfaces. Access decisions belong to each operation."""
+
+from typing import Protocol
+from uuid import UUID
+
+from ..domain.evidence import DocumentEvidence, PageRef, ReportEvidence
+from ..domain.identity import TrustedScope
+from ..domain.indexing import FailureReason, IndexedChunk, IndexingProfile, Lease, Submission
+from ..domain.metrics import MetricDefinition, ReportSpec
+from ..domain.questions import Route
+
+
+class PassageReader(Protocol):
+    """Read active, authorized passages under verified scope."""
+
+    def search(self, scope: TrustedScope, query: str, k: int) -> tuple[DocumentEvidence, ...]:
+        """Return up to k visible passages, rejecting limits outside 1–8."""
+        ...
+
+    def page(self, scope: TrustedScope, ref: PageRef) -> tuple[DocumentEvidence, ...]:
+        """Recheck access and visibility or raise InaccessibleObject."""
+        ...
+
+
+class ReportReader(Protocol):
+    """Run approved aggregates under the caller's reporting scope."""
+
+    def catalog(self, scope: TrustedScope) -> tuple[MetricDefinition, ...]:
+        """Return only metrics visible to the caller."""
+        ...
+
+    def run(self, scope: TrustedScope, spec: ReportSpec) -> ReportEvidence:
+        """Return bounded results or raise UnsupportedMetric for disallowed fields."""
+        ...
+
+
+class DocumentWriter(Protocol):
+    """Submit document content and queue its version atomically."""
+
+    def submit(self, scope: TrustedScope, document_id: UUID | None, pdf: bytes,
+               profile: IndexingProfile) -> Submission:
+        """Return new or deduplicated IDs, rejecting inaccessible revision targets."""
+        ...
+
+
+class JobStore(Protocol):
+    """Claim work and fence all writes using the current unexpired lease."""
+
+    def claim(self) -> Lease | None:
+        """Return one leased job with verified scope, or None when idle."""
+        ...
+
+    def renew(self, lease: Lease) -> Lease:
+        """Extend the current lease or raise LeaseLost."""
+        ...
+
+    def stage(self, lease: Lease, chunks: tuple[IndexedChunk, ...]) -> None:
+        """Upsert page-local chunks for the leased version or raise LeaseLost."""
+        ...
+
+    def publish(self, lease: Lease, expected_chunks: int) -> None:
+        """Publish only a current, complete version with matching counts."""
+        ...
+
+    def fail(self, lease: Lease, reason: FailureReason, *, retryable: bool) -> None:
+        """Record an allowlisted failure code under the active lease."""
+        ...
+
+
+class Embedder(Protocol):
+    """Embed a bounded batch with a specified model and dimensions."""
+
+    def embed(self, profile: IndexingProfile, texts: tuple[str, ...]) -> tuple[tuple[float, ...], ...]:
+        """Return one finite vector of profile size per input or raise ProviderUnavailable."""
+        ...
+
+
+class AnswerModel(Protocol):
+    """Model operations over a question and the authorized evidence supplied to it."""
+
+    def route(self, question: str) -> Route:
+        """Propose a typed route for permission checks or raise ProviderUnavailable."""
+        ...
+
+    def synthesize(self, question: str, passages: tuple[DocumentEvidence, ...],
+                   reports: tuple[ReportEvidence, ...]) -> str:
+        """Return candidate answer text for verification or raise ProviderUnavailable."""
+        ...
