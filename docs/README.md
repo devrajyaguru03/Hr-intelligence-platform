@@ -4,7 +4,7 @@ A company intelligence assistant designed to answer questions using authorized P
 
 ## Development status
 
-The current implementation includes a FastAPI health endpoint, Docker Compose for PostgreSQL 17 with pgvector, and connection adapters for application, ingestion, retrieval and reporting roles. Streamlit, the two Deep Agents, ingestion workflows, authorization policies and LangSmith evaluations are planned milestones.
+The current implementation includes a FastAPI health endpoint, Docker Compose for PostgreSQL 17 with pgvector, connection adapters for application, ingestion, retrieval and reporting roles, and ordered PostgreSQL schema migrations. Streamlit, the two Deep Agents, ingestion workflows, authorization policies and LangSmith evaluations are planned milestones.
 
 ## Target architecture
 
@@ -138,6 +138,10 @@ tests. Data-access grants and tenant authorization policies are part of the
 subsequent data-foundation work.
 
 ## Local database setup
+
+[PostgreSQL migration runbook](migrations.md) explains the DEV-81 schema,
+deployment-only runner, revision checks, isolated database tests and recovery.
+Runtime data access stays denied until scoped grants and authorization policies ship.
 
 Install and start [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/), which includes Docker Compose. Run these commands from the repository root.
 
