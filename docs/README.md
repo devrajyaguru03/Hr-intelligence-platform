@@ -4,7 +4,7 @@ A company intelligence assistant designed to answer questions using authorized P
 
 ## Development status
 
-The current implementation includes a FastAPI health endpoint, Docker Compose for PostgreSQL 17 with pgvector, role-specific connection adapters, ordered schema migrations, and database authorization policies. Streamlit, the two Deep Agents, ingestion workflows and API authentication are planned milestones.
+The current implementation includes a FastAPI health endpoint, Docker Compose for PostgreSQL 17 with pgvector, role-specific connection adapters, ordered schema migrations, database authorization policies, and OIDC authentication dependencies. Streamlit, the two Deep Agents, ingestion workflows and data API routes are planned milestones.
 
 ## Target architecture
 
@@ -103,7 +103,7 @@ Database integration tests require `HR_RUN_DB_TESTS=1` and the four role DSNs be
 | `RETRIEVAL_DATABASE_URL` | Authorized document reads |
 | `REPORTING_DATABASE_URL` | Approved reporting reads |
 
-The connectors bind tenant and principal IDs per transaction. Retrieval and reporting transactions are read-only. Database grants and row policies are implemented; verified API authentication remains required before exposing data endpoints.
+The connectors bind tenant and principal IDs per transaction. Retrieval and reporting transactions are read-only. Database grants and row policies are implemented. DEV-83 adds verified identity and capability dependencies; attach them before exposing data endpoints. See [authentication setup](authentication.md) for provider configuration, membership provisioning, revocation and key rotation.
 
 ### DEV-77 verification evidence
 
