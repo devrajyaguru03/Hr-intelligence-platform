@@ -34,3 +34,4 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+markers = ["integration: requires a dedicated PostgreSQL database and role credentials"]

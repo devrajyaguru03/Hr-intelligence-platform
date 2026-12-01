@@ -51,7 +51,7 @@ The local `docs/plan.md` covers the high-level and low-level design, database sc
 Install Python compatible with `pyproject.toml` (>=3.13, <3.16) and uv. From the repository root, run
 
 ```bash
-uv sync --locked
+uv sync --locked --dev
 uv run uvicorn hr_intelligence_platform.main:app --reload
 ```
 
@@ -60,8 +60,35 @@ Open [API documentation](http://127.0.0.1:8000/docs) or request `GET http://127.
 ## Tests
 
 ```bash
-uv run pytest -q
+uv pip check
+uv run --locked pytest -q
 ```
+
+CI runs on pushes and pull requests using Python 3.13, 3.14 and 3.15, matching
+`requires-python`. It uses uv 0.12.10, a locked install and `uv pip check`.
+A stale lockfile or incompatible installed packages fails the job. To repeat a
+matrix entry locally, choose its Python version explicitly.
+
+```bash
+uv sync --locked --dev --python 3.13
+uv pip check
+uv run --locked pytest -q -m "not integration"
+```
+
+Repeat with 3.14 and 3.15 to verify the full range. CI runs without database or
+model credentials. The integration marker selects live database checks, while
+the default test command skips them unless explicitly enabled. Provision four
+distinct non-owner, non-superuser logins with no RLS bypass in a dedicated test
+database, then supply their DSNs through the process environment.
+
+```bash
+HR_RUN_DB_TESTS=1 uv run --locked pytest -q -m integration
+```
+
+The integration checks verify transaction identity, read-only roles, pgvector
+decoding and tenant-setting cleanup. They do not prove authorization policies,
+which belong to the data-foundation work. Missing role configuration fails with
+the setting name. Keep credentials out of command history and diagnostic output.
 
 Database integration tests require `HR_RUN_DB_TESTS=1` and the four role DSNs below in the test process environment. Use a dedicated test database with pgvector enabled and provisioned test logins.
 
@@ -73,6 +100,16 @@ Database integration tests require `HR_RUN_DB_TESTS=1` and the four role DSNs be
 | `REPORTING_DATABASE_URL` | Approved reporting reads |
 
 The connectors bind tenant and principal IDs per transaction. Retrieval and reporting transactions are read-only. Database grants, row-level policies and API authentication are part of the data-foundation milestone.
+
+### DEV-77 verification evidence
+
+On 2026-11-30, fresh temporary environments on macOS ARM64 installed from
+`uv.lock` using uv 0.12.10 on Python 3.13.3, 3.14.9 and 3.15.0.
+Each environment passed `uv pip check` and `uv run --locked pytest -q`
+with **17 passed and 4 integration tests skipped**. Python 3.14 and 3.15
+emitted upstream LangSmith deprecation warnings. The Docker daemon was
+unavailable, so live PostgreSQL setup and connector transactions remain
+unverified. The first Linux GitHub Actions run is also pending.
 
 ## Local database setup
 
