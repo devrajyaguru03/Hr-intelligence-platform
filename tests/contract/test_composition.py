@@ -8,12 +8,12 @@ from uuid import UUID
 from fastapi.testclient import TestClient
 import pytest
 
-from hr_intelligence_platform import main, worker
-from hr_intelligence_platform.adapters import resources
-from hr_intelligence_platform.adapters.postgres import DatabaseRole
-from hr_intelligence_platform.api.errors import public_error
-from hr_intelligence_platform.api.questions import QuestionRequest
-from hr_intelligence_platform.domain.errors import (
+from hr_intelligence_platform.backend import main, worker
+from hr_intelligence_platform.backend.adapters import resources
+from hr_intelligence_platform.backend.adapters.postgres import DatabaseRole
+from hr_intelligence_platform.backend.api.errors import public_error
+from hr_intelligence_platform.backend.api.questions import QuestionRequest
+from hr_intelligence_platform.backend.domain.errors import (
     ApplicationError, InaccessibleObject, ProviderUnavailable, UnsupportedMetric,
     UnsupportedUpload, UploadTooLarge,
 )
@@ -27,10 +27,10 @@ import sys
 for name in ('fastapi', 'httpx', 'streamlit', 'langgraph', 'psycopg', 'psycopg_pool'):
     sys.modules[name] = None
 for layer in ('domain', 'application'):
-    package = importlib.import_module('hr_intelligence_platform.' + layer)
+    package = importlib.import_module('hr_intelligence_platform.backend.' + layer)
     for item in pkgutil.iter_modules(package.__path__):
         importlib.import_module(package.__name__ + '.' + item.name)
-assert 'hr_intelligence_platform.adapters.postgres' not in sys.modules
+assert 'hr_intelligence_platform.backend.adapters.postgres' not in sys.modules
 """
     subprocess.run([sys.executable, "-c", code], check=True, timeout=10)
 
