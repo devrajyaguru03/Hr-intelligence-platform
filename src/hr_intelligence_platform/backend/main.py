@@ -1,22 +1,26 @@
 """Application entry point for the Company Intelligence Platform API."""
 
-from collections.abc import Callable, AsyncIterator
+from collections.abc import Awaitable, Callable, AsyncIterator
 from contextlib import ExitStack, asynccontextmanager
 from dataclasses import dataclass, replace
 from os import environ
 from uuid import uuid4
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
+from .adapters.identity import PostgresIdentityStore, validate_identity_database_transport
 from .adapters.model_config import model_config_from_environment
 from .adapters.model_resources import open_model_resources
+from .adapters.oidc import OidcVerifier, oidc_config_from_environment
 from .adapters.postgres import DatabaseRole, PostgresConnector
 from .adapters.resources import open_connector
 from .api.errors import ErrorResponse, public_error
+from .application.auth import AuthenticationService
 from .application.ports import AnswerModel, DocumentWriter, PassageReader, ReportReader
-from .domain.errors import ApplicationError
+from .domain.errors import ApplicationError, AuthenticationRequired
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,11 +36,15 @@ class ApiDependencies:
 type ApiFactory = Callable[[PostgresConnector, PostgresConnector, PostgresConnector], ApiDependencies]
 
 
-def create_app(build_dependencies: ApiFactory | None = None) -> FastAPI:
+def create_app(build_dependencies: ApiFactory | None = None, *,
+               authentication: AuthenticationService | None = None) -> FastAPI:
     """Create the API, opening scoped pools during startup when adapters are supplied."""
 
     @asynccontextmanager
     async def lifespan(api: FastAPI) -> AsyncIterator[None]:
+        identity_config = oidc_config_from_environment(environ)
+        if identity_config is not None and authentication is None:
+            validate_identity_database_transport(environ)
         config = model_config_from_environment(environ, chat=True)
         with ExitStack() as stack:
             models = (
@@ -46,6 +54,7 @@ def create_app(build_dependencies: ApiFactory | None = None) -> FastAPI:
             if models is not None:
                 api.state.model_resources = models
                 stack.callback(delattr, api.state, "model_resources")
+            application = None
             if build_dependencies is not None:
                 application, retrieval, reporting = (
                     stack.enter_context(open_connector(role))
@@ -56,6 +65,19 @@ def create_app(build_dependencies: ApiFactory | None = None) -> FastAPI:
                     dependencies = replace(dependencies, model=models.model)
                 api.state.dependencies = dependencies
                 stack.callback(delattr, api.state, "dependencies")
+            service = authentication
+            if service is None and identity_config is not None:
+                if application is None:
+                    application = stack.enter_context(open_connector(DatabaseRole.APPLICATION))
+                client = stack.enter_context(httpx.Client(
+                    timeout=5.0, follow_redirects=False, trust_env=False,
+                    limits=httpx.Limits(max_connections=2, max_keepalive_connections=2),
+                ))
+                store = PostgresIdentityStore(application)
+                service = AuthenticationService(OidcVerifier(identity_config, client), store, store)
+            if service is not None:
+                api.state.authentication = service
+                stack.callback(delattr, api.state, "authentication")
             yield
 
     api = FastAPI(
@@ -67,20 +89,30 @@ def create_app(build_dependencies: ApiFactory | None = None) -> FastAPI:
     api.add_api_route("/health", health_check, methods=["GET"], tags=["health"])
     api.add_exception_handler(ApplicationError, handle_error)
     api.add_exception_handler(RequestValidationError, handle_invalid_request)
+
+    @api.middleware("http")
+    async def correlate(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+        """Generate a server-owned correlation ID shared by audit and safe errors."""
+        request.state.correlation_id = uuid4()
+        response = await call_next(request)
+        response.headers["X-Correlation-ID"] = str(request.state.correlation_id)
+        return response
+
     return api
 
 
 async def handle_error(request: Request, error: Exception) -> JSONResponse:
-    """Return a safe application error response with a fresh correlation identifier."""
+    """Return a safe application error response using the request's correlation ID."""
     if not isinstance(error, ApplicationError):
         raise error
-    status, payload = public_error(error, uuid4())
-    return JSONResponse(payload.model_dump(mode="json"), status_code=status)
+    status, payload = public_error(error, request.state.correlation_id)
+    headers = {"WWW-Authenticate": "Bearer"} if isinstance(error, AuthenticationRequired) else None
+    return JSONResponse(payload.model_dump(mode="json"), status_code=status, headers=headers)
 
 
 async def handle_invalid_request(request: Request, error: Exception) -> JSONResponse:
     """Return a correlated validation failure without echoing user-supplied values."""
-    payload = ErrorResponse(correlation_id=uuid4(), message="Invalid request")
+    payload = ErrorResponse(correlation_id=request.state.correlation_id, message="Invalid request")
     return JSONResponse(payload.model_dump(mode="json"), status_code=422)
 
 

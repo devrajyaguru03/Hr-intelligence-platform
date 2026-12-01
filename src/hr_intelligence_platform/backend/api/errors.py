@@ -4,8 +4,8 @@ from uuid import UUID
 
 from ..domain import Contract
 from ..domain.errors import (
-    ApplicationError, InaccessibleObject, ProviderUnavailable, UnsupportedMetric,
-    UnsupportedUpload, UploadTooLarge,
+    ApplicationError, AuthenticationRequired, InaccessibleObject, PermissionDenied,
+    ProviderUnavailable, UnsupportedMetric, UnsupportedUpload, UploadTooLarge,
 )
 
 
@@ -19,6 +19,10 @@ class ErrorResponse(Contract):
 def public_error(error: ApplicationError, correlation_id: UUID) -> tuple[int, ErrorResponse]:
     """Map a failure to a status and safe payload without exposing exception details."""
     match error:
+        case AuthenticationRequired():
+            status, message = 401, "Authentication required"
+        case PermissionDenied():
+            status, message = 403, "Access denied"
         case InaccessibleObject():
             status, message = 404, "Object not found"
         case UnsupportedUpload():

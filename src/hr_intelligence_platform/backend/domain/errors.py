@@ -5,6 +5,14 @@ class ApplicationError(Exception):
     """Base for expected application failures."""
 
 
+class AuthenticationRequired(ApplicationError):
+    """The request does not carry a valid access token."""
+
+
+class PermissionDenied(ApplicationError):
+    """The verified caller lacks current membership or a required capability."""
+
+
 class InaccessibleObject(ApplicationError):
     """Object is missing, revoked or outside the verified scope."""
 

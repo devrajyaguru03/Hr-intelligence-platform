@@ -4,10 +4,34 @@ from typing import Protocol
 from uuid import UUID
 
 from ..domain.evidence import DocumentEvidence, PageRef, ReportEvidence
-from ..domain.identity import TrustedScope
+from ..domain.identity import Membership, SecurityEvent, TrustedScope, VerifiedIdentity
 from ..domain.indexing import FailureReason, IndexedChunk, IndexingProfile, Lease, Submission
 from ..domain.metrics import MetricDefinition, ReportSpec
 from ..domain.questions import Route
+
+
+class IdentityVerifier(Protocol):
+    """Verify an access token without trusting any caller-supplied tenant scope."""
+
+    def verify(self, token: str) -> VerifiedIdentity:
+        """Return verified identity or raise AuthenticationRequired/ProviderUnavailable."""
+        ...
+
+
+class MembershipReader(Protocol):
+    """Resolve current server-managed membership, without caching authorization."""
+
+    def resolve(self, identity: VerifiedIdentity) -> Membership | None:
+        """Return the current binding, or None; raise ProviderUnavailable on failure."""
+        ...
+
+
+class SecurityAudit(Protocol):
+    """Append security decisions without sensitive request contents."""
+
+    def append(self, event: SecurityEvent) -> None:
+        """Persist one event or raise ProviderUnavailable; never silently discard it."""
+        ...
 
 
 class PassageReader(Protocol):
