@@ -1,0 +1,425 @@
+{
+  "revision": "two-tenant-v1",
+  "tenants": [
+    {
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "name": "Fictional Aster"
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "name": "Fictional Birch"
+    }
+  ],
+  "principals": [
+    {
+      "scope": {
+        "tenant_id": "00000000-0000-0000-0000-000000000064",
+        "principal_id": "00000000-0000-0000-0000-000000000065",
+        "capabilities": [
+          "documents:read",
+          "reports:read"
+        ]
+      }
+    },
+    {
+      "scope": {
+        "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+        "principal_id": "00000000-0000-0000-0000-0000000000c9",
+        "capabilities": [
+          "documents:read",
+          "reports:read"
+        ]
+      }
+    },
+    {
+      "scope": {
+        "tenant_id": "00000000-0000-0000-0000-000000000064",
+        "principal_id": "00000000-0000-0000-0000-000000000066",
+        "capabilities": [
+          "documents:read"
+        ]
+      }
+    },
+    {
+      "scope": {
+        "tenant_id": "00000000-0000-0000-0000-000000000064",
+        "principal_id": "00000000-0000-0000-0000-000000000067",
+        "capabilities": []
+      }
+    },
+    {
+      "scope": {
+        "tenant_id": "00000000-0000-0000-0000-000000000064",
+        "principal_id": "00000000-0000-0000-0000-000000000068",
+        "capabilities": [
+          "documents:read",
+          "reports:read"
+        ]
+      }
+    }
+  ],
+  "documents": [
+    {
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "document_id": "00000000-0000-0000-0000-0000000003e8",
+      "version_id": "00000000-0000-0000-0000-0000000003e9",
+      "state": "superseded",
+      "kind": "text",
+      "asset": "pdfs/aster_leave_v1.pdf",
+      "sha256": "79182bc3a109d378da07aeb399148ac60c0e88373a8eaeac134a2cb70185c918",
+      "pages": [
+        {
+          "number": 1,
+          "text": "Fictional Aster annual leave policy revision 1. Employees receive 12 days of annual leave."
+        }
+      ],
+      "extracted_pages": [
+        1
+      ],
+      "ingestion": "complete"
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "document_id": "00000000-0000-0000-0000-0000000003e8",
+      "version_id": "00000000-0000-0000-0000-0000000003ea",
+      "state": "active",
+      "kind": "text",
+      "asset": "pdfs/aster_leave_v2.pdf",
+      "sha256": "097812d7d7702604d46b077e2268d2ec537443d8b278c33b8c10b84e0ffc4aa0",
+      "pages": [
+        {
+          "number": 1,
+          "text": "Fictional Aster annual leave policy revision 2. Employees receive 18 days of annual leave."
+        },
+        {
+          "number": 2,
+          "text": "Fictional Aster travel policy. Approved client rail travel is reimbursed. Personal holidays are excluded."
+        }
+      ],
+      "extracted_pages": [
+        1,
+        2
+      ],
+      "ingestion": "complete"
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "document_id": "00000000-0000-0000-0000-0000000007d0",
+      "version_id": "00000000-0000-0000-0000-0000000007d1",
+      "state": "active",
+      "kind": "text",
+      "asset": "pdfs/birch_leave_v1.pdf",
+      "sha256": "a6bb3c6ecffd7553b258b91ea63768971c6a03ee3ed751f11cdb622de742ed90",
+      "pages": [
+        {
+          "number": 1,
+          "text": "Fictional Birch annual leave policy revision 1. Employees receive 24 days of annual leave."
+        },
+        {
+          "number": 2,
+          "text": "Fictional Birch travel policy. Approved client rail and bus travel is reimbursed. Personal holidays are excluded."
+        }
+      ],
+      "extracted_pages": [
+        1,
+        2
+      ],
+      "ingestion": "complete"
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "document_id": "00000000-0000-0000-0000-00000000044c",
+      "version_id": "00000000-0000-0000-0000-00000000044d",
+      "state": "revoked",
+      "kind": "text",
+      "asset": "pdfs/aster_revoked.pdf",
+      "sha256": "e4385118ba38efc07df3ba77bd9c0526bc56568cf040084798ddbf83b1cb78d6",
+      "pages": [
+        {
+          "number": 1,
+          "text": "Fictional Aster retired policy. Employees received 99 days of annual leave. This document is revoked."
+        }
+      ],
+      "extracted_pages": [
+        1
+      ],
+      "ingestion": "complete"
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "document_id": "00000000-0000-0000-0000-0000000004b0",
+      "version_id": "00000000-0000-0000-0000-0000000004b1",
+      "state": "unpublished",
+      "kind": "malformed",
+      "asset": "pdfs/malformed.pdf",
+      "sha256": "41716b13446563a5b2ca29d6c6d3d0a8b627083e0cbacf26f6e3e7c72ed934df",
+      "pages": [],
+      "extracted_pages": [],
+      "ingestion": "unreadable"
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "document_id": "00000000-0000-0000-0000-000000000514",
+      "version_id": "00000000-0000-0000-0000-000000000515",
+      "state": "unpublished",
+      "kind": "encrypted",
+      "asset": "pdfs/encrypted.pdf",
+      "sha256": "573aca9a26c5608fb6eb357478b2d150ed5add59957dc0d5115424d840733f58",
+      "pages": [
+        {
+          "number": 1,
+          "text": ""
+        }
+      ],
+      "extracted_pages": [],
+      "ingestion": "encrypted"
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "document_id": "00000000-0000-0000-0000-000000000578",
+      "version_id": "00000000-0000-0000-0000-000000000579",
+      "state": "unpublished",
+      "kind": "image_only",
+      "asset": "pdfs/image_only.pdf",
+      "sha256": "0a997d13f56711a0a5b4b1d91bf2dc3ca9ccfb0d649e6c3c313937eed39b1a28",
+      "pages": [
+        {
+          "number": 1,
+          "text": ""
+        }
+      ],
+      "extracted_pages": [],
+      "ingestion": "unsupported"
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "document_id": "00000000-0000-0000-0000-0000000005dc",
+      "version_id": "00000000-0000-0000-0000-0000000005dd",
+      "state": "active",
+      "kind": "partial",
+      "asset": "pdfs/partial_scan.pdf",
+      "sha256": "a6e0b96f9b3dfe9a8e2f7086af64e8302bd78245d7fb77c58a1b313e078c3c75",
+      "pages": [
+        {
+          "number": 1,
+          "text": "Fictional Birch equipment policy. Every starter receives one laptop."
+        },
+        {
+          "number": 2,
+          "text": ""
+        }
+      ],
+      "extracted_pages": [
+        1
+      ],
+      "ingestion": "partial"
+    }
+  ],
+  "grants": [
+    {
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "document_id": "00000000-0000-0000-0000-0000000003e8",
+      "principal_id": "00000000-0000-0000-0000-000000000065",
+      "state": "granted"
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "document_id": "00000000-0000-0000-0000-0000000003e8",
+      "principal_id": "00000000-0000-0000-0000-000000000066",
+      "state": "granted"
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "document_id": "00000000-0000-0000-0000-0000000003e8",
+      "principal_id": "00000000-0000-0000-0000-000000000068",
+      "state": "revoked"
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "document_id": "00000000-0000-0000-0000-0000000007d0",
+      "principal_id": "00000000-0000-0000-0000-0000000000c9",
+      "state": "granted"
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "document_id": "00000000-0000-0000-0000-00000000044c",
+      "principal_id": "00000000-0000-0000-0000-000000000065",
+      "state": "revoked"
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "document_id": "00000000-0000-0000-0000-0000000005dc",
+      "principal_id": "00000000-0000-0000-0000-0000000000c9",
+      "state": "granted"
+    }
+  ],
+  "employees": [
+    {
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "employee_id": "00000000-0000-0000-0000-000000000bb9",
+      "department": "engineering",
+      "joined": "2026-01-01",
+      "last_day": null
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "employee_id": "00000000-0000-0000-0000-000000000bba",
+      "department": "engineering",
+      "joined": "2026-01-01",
+      "last_day": null
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "employee_id": "00000000-0000-0000-0000-000000000bbb",
+      "department": "engineering",
+      "joined": "2026-01-01",
+      "last_day": null
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "employee_id": "00000000-0000-0000-0000-000000000bbc",
+      "department": "engineering",
+      "joined": "2026-01-01",
+      "last_day": null
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "employee_id": "00000000-0000-0000-0000-000000000bbd",
+      "department": "engineering",
+      "joined": "2026-01-01",
+      "last_day": null
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "employee_id": "00000000-0000-0000-0000-000000000bbe",
+      "department": "operations",
+      "joined": "2026-01-01",
+      "last_day": null
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "employee_id": "00000000-0000-0000-0000-000000000bbf",
+      "department": "operations",
+      "joined": "2026-01-01",
+      "last_day": "2026-06-15"
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "employee_id": "00000000-0000-0000-0000-000000000fa1",
+      "department": "engineering",
+      "joined": "2026-01-01",
+      "last_day": null
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "employee_id": "00000000-0000-0000-0000-000000000fa2",
+      "department": "engineering",
+      "joined": "2026-01-01",
+      "last_day": null
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "employee_id": "00000000-0000-0000-0000-000000000fa3",
+      "department": "engineering",
+      "joined": "2026-01-01",
+      "last_day": null
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "employee_id": "00000000-0000-0000-0000-000000000fa4",
+      "department": "engineering",
+      "joined": "2026-01-01",
+      "last_day": null
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "employee_id": "00000000-0000-0000-0000-000000000fa5",
+      "department": "engineering",
+      "joined": "2026-01-01",
+      "last_day": null
+    },
+    {
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "employee_id": "00000000-0000-0000-0000-000000000fa6",
+      "department": "operations",
+      "joined": "2026-07-01",
+      "last_day": null
+    }
+  ],
+  "leave": [
+    {
+      "employee_id": "00000000-0000-0000-0000-000000000bb9",
+      "day": "2026-06-01",
+      "days": "1"
+    },
+    {
+      "employee_id": "00000000-0000-0000-0000-000000000bb9",
+      "day": "2026-06-02",
+      "days": "1"
+    },
+    {
+      "employee_id": "00000000-0000-0000-0000-000000000bba",
+      "day": "2026-06-15",
+      "days": "1"
+    },
+    {
+      "employee_id": "00000000-0000-0000-0000-000000000bba",
+      "day": "2026-06-16",
+      "days": "0.5"
+    },
+    {
+      "employee_id": "00000000-0000-0000-0000-000000000bbf",
+      "day": "2026-06-15",
+      "days": "0.5"
+    },
+    {
+      "employee_id": "00000000-0000-0000-0000-000000000fa1",
+      "day": "2026-06-01",
+      "days": "1"
+    },
+    {
+      "employee_id": "00000000-0000-0000-0000-000000000fa1",
+      "day": "2026-06-02",
+      "days": "1"
+    },
+    {
+      "employee_id": "00000000-0000-0000-0000-000000000fa1",
+      "day": "2026-06-03",
+      "days": "1"
+    },
+    {
+      "employee_id": "00000000-0000-0000-0000-000000000fa2",
+      "day": "2026-06-30",
+      "days": "1"
+    },
+    {
+      "employee_id": "00000000-0000-0000-0000-000000000fa3",
+      "day": "2026-06-30",
+      "days": "1"
+    },
+    {
+      "employee_id": "00000000-0000-0000-0000-000000000bb9",
+      "day": "2026-07-01",
+      "days": "1"
+    },
+    {
+      "employee_id": "00000000-0000-0000-0000-000000000fa6",
+      "day": "2026-07-01",
+      "days": "1"
+    },
+    {
+      "employee_id": "00000000-0000-0000-0000-000000000fa6",
+      "day": "2026-07-02",
+      "days": "1"
+    }
+  ],
+  "duplicate_uploads": [
+    {
+      "version_id": "00000000-0000-0000-0000-0000000003ea",
+      "profile": "synthetic_v1",
+      "submissions": 2,
+      "expected_versions": 1,
+      "expected_jobs": 1
+    }
+  ]
+}
