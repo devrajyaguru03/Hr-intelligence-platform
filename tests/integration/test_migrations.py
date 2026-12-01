@@ -6,50 +6,29 @@ Each test creates and drops ONLY its own randomly named database. No .env is rea
 
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
-import os
 from pathlib import Path
 from threading import Event
 from uuid import uuid4
 
 import psycopg
 from psycopg import sql
-from psycopg.conninfo import make_conninfo
 import pytest
 
 from hr_intelligence_platform.backend.adapters.migrations import (
-    MIGRATION_LOCK, MigrationError, apply_migrations,
+    MIGRATION_LOCK, MigrationError, apply_migrations, load_migrations,
 )
 
 pytestmark = pytest.mark.integration
 MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations"
 PDF = b"%PDF-synthetic-only"
-
-
-@pytest.fixture
-def database():
-    """Create a fresh test-owned database; never use an application database."""
-    if os.getenv("HR_RUN_MIGRATION_TESTS") != "1":
-        pytest.skip("Set HR_RUN_MIGRATION_TESTS=1 on an isolated PostgreSQL test server")
-    dsn = os.getenv("MIGRATION_TEST_DATABASE_URL")
-    if not dsn:
-        pytest.fail("Missing MIGRATION_TEST_DATABASE_URL", pytrace=False)
-    name = "dev81_" + uuid4().hex
-    with psycopg.connect(dsn, autocommit=True, connect_timeout=5) as admin:
-        admin.execute(sql.SQL("CREATE DATABASE {} TEMPLATE template0").format(sql.Identifier(name)))
-        test_dsn = make_conninfo(dsn, dbname=name)
-        try:
-            with psycopg.connect(test_dsn, autocommit=True, connect_timeout=5) as conn:
-                conn.execute("CREATE EXTENSION vector WITH SCHEMA public")
-                yield conn, test_dsn
-        finally:
-            admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
+REVISIONS = tuple(m.revision for m in load_migrations(MIGRATIONS))
 
 
 @pytest.fixture
 def installed(database):
     """Apply the actual repository migration before testing schema behavior."""
     conn, dsn = database
-    assert apply_migrations(conn, MIGRATIONS) == (1,)
+    assert apply_migrations(conn, MIGRATIONS) == REVISIONS
     return conn, dsn
 
 
@@ -76,7 +55,8 @@ def test_fresh_install_repeat_and_ledger(installed) -> None:
     """The first install creates the planned tables; subsequent runs do nothing."""
     conn, _ = installed
     assert apply_migrations(conn, MIGRATIONS) == ()
-    assert conn.execute("SELECT revision FROM migration_control.schema_revisions").fetchall() == [(1,)]
+    assert conn.execute("SELECT revision FROM migration_control.schema_revisions "
+                        "ORDER BY revision").fetchall() == [(r,) for r in REVISIONS]
     assert conn.execute(
         "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
         "WHERE n.nspname IN ('app','search') AND c.relkind='r' "
@@ -93,7 +73,7 @@ def test_concurrent_initial_install(database) -> None:
             with psycopg.connect(dsn, autocommit=True) as conn:
                 return apply_migrations(conn, MIGRATIONS)
         results = list(pool.map(lambda _: run(), range(2)))
-    assert sorted(results, key=len) == [(), (1,)]
+    assert sorted(results, key=len) == [(), REVISIONS]
 
 
 def test_lock_blocks_until_holder_commits(database) -> None:
@@ -120,7 +100,7 @@ def test_lock_blocks_until_holder_commits(database) -> None:
             else:
                 pytest.fail("Competing installer did not wait on deployment lock")
             assert not future.done()
-        assert future.result(timeout=10) == (1,)
+        assert future.result(timeout=10) == REVISIONS
 
 
 def test_failed_migration_rolls_back_and_can_retry(database, tmp_path: Path) -> None:
@@ -139,19 +119,22 @@ def test_failed_migration_rolls_back_and_can_retry(database, tmp_path: Path) -> 
 def test_checksum_drift_missing_history_and_pending_failure(installed, tmp_path: Path) -> None:
     """Reject edited/missing revisions and roll back only the new deployment batch."""
     conn, _ = installed
+    for migration in load_migrations(MIGRATIONS):
+        (tmp_path / migration.name).write_text(migration.source)
     source = (MIGRATIONS / "0001_initial_schema.sql").read_bytes()
     first = tmp_path / "0001_initial_schema.sql"
     first.write_bytes(source + b"\n-- changed\n")
     with pytest.raises(MigrationError, match="history"):
         apply_migrations(conn, tmp_path)
     first.write_bytes(source)
-    second = tmp_path / "0002_second.sql"
+    next_revision = len(REVISIONS) + 1
+    second = tmp_path / f"{next_revision:04d}_next.sql"
     second.write_text("SELECT 1 / 0;")
     with pytest.raises(MigrationError, match="rolled back"):
         apply_migrations(conn, tmp_path)
-    assert conn.execute("SELECT count(*) FROM migration_control.schema_revisions").fetchone() == (1,)
+    assert conn.execute("SELECT count(*) FROM migration_control.schema_revisions").fetchone() == (len(REVISIONS),)
     second.write_text("SELECT 2;")
-    assert apply_migrations(conn, tmp_path) == (2,)
+    assert apply_migrations(conn, tmp_path) == (next_revision,)
     with pytest.raises(MigrationError, match="history"):
         apply_migrations(conn, MIGRATIONS)
 

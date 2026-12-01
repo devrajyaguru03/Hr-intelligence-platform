@@ -4,7 +4,7 @@ A company intelligence assistant designed to answer questions using authorized P
 
 ## Development status
 
-The current implementation includes a FastAPI health endpoint, Docker Compose for PostgreSQL 17 with pgvector, connection adapters for application, ingestion, retrieval and reporting roles, and ordered PostgreSQL schema migrations. Streamlit, the two Deep Agents, ingestion workflows, authorization policies and LangSmith evaluations are planned milestones.
+The current implementation includes a FastAPI health endpoint, Docker Compose for PostgreSQL 17 with pgvector, role-specific connection adapters, ordered schema migrations, and database authorization policies. Streamlit, the two Deep Agents, ingestion workflows and API authentication are planned milestones.
 
 ## Target architecture
 
@@ -89,9 +89,9 @@ database, then supply their DSNs through the process environment.
 HR_RUN_DB_TESTS=1 uv run --locked pytest -q -m integration
 ```
 
-The integration checks verify transaction identity, read-only roles, pgvector
-decoding and tenant-setting cleanup. They do not prove authorization policies,
-which belong to the data-foundation work. Missing role configuration fails with
+The connector checks verify transaction identity, read-only roles, pgvector
+decoding and tenant-setting cleanup. DEV-82 adds separate actual-login authorization
+tests; see [database authorization](database-authorization.md). Missing role configuration fails with
 the setting name. Keep credentials out of command history and diagnostic output.
 
 Database integration tests require `HR_RUN_DB_TESTS=1` and the four role DSNs below in the test process environment. Use a dedicated test database with pgvector enabled and provisioned test logins.
@@ -103,7 +103,7 @@ Database integration tests require `HR_RUN_DB_TESTS=1` and the four role DSNs be
 | `RETRIEVAL_DATABASE_URL` | Authorized document reads |
 | `REPORTING_DATABASE_URL` | Approved reporting reads |
 
-The connectors bind tenant and principal IDs per transaction. Retrieval and reporting transactions are read-only. Database grants, row-level policies and API authentication are part of the data-foundation milestone.
+The connectors bind tenant and principal IDs per transaction. Retrieval and reporting transactions are read-only. Database grants and row policies are implemented; verified API authentication remains required before exposing data endpoints.
 
 ### DEV-77 verification evidence
 
@@ -141,7 +141,9 @@ subsequent data-foundation work.
 
 [PostgreSQL migration runbook](migrations.md) explains the DEV-81 schema,
 deployment-only runner, revision checks, isolated database tests and recovery.
-Runtime data access stays denied until scoped grants and authorization policies ship.
+[Database authorization setup](database-authorization.md) covers DBA provisioning,
+scoped grants, row policies and actual-login tests. Writes outside the audit ledger
+remain denied until their transactional application operations ship.
 
 Install and start [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/), which includes Docker Compose. Run these commands from the repository root.
 

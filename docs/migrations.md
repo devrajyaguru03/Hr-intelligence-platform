@@ -56,9 +56,10 @@ Extraction coverage stores page numbers separately from total pages. Jobs store
 lease fields, attempts and allowlisted terminal reasons; claiming, renewal,
 fencing and atomic publication are later application operations.
 
-Every tenant table has enabled and forced row-level security with no allow
-policies. No runtime grants are added: access fails closed until the scoped-login
-and authorization work ships. Do not disable RLS to make application reads work.
+Revision 0001 enables and forces row-level security with no allow policies.
+Revision 0002 adds scoped-login grants and document policies; follow the
+[DEV-82 provisioning runbook](database-authorization.md) before applying it.
+Do not disable RLS to make application reads work.
 Audit rows have no free-form text payload; actors are pseudonymous UUID references.
 Statement triggers reject audit UPDATE, DELETE and TRUNCATE, even for empty tables.
 Version source fields and indexing profiles reject rewriting. Default public
@@ -99,8 +100,9 @@ uv run --locked pytest -q tests/integration/test_migrations.py
 
 The test administrator needs CREATEDB, CREATEROLE and permission to provision
 pgvector and seed synthetic rows while bypassing RLS. This authority exists only
-for test setup/constraint verification. Tests create randomly named `dev81_*`
-databases and restricted NOLOGIN test roles, exercise their privileges via
+for test setup/constraint verification. Tests create randomly named `hr_test_*`
+databases and provision the fixed runtime roles on the isolated server. Original
+constraint checks also create restricted NOLOGIN roles and exercise them via
 `SET LOCAL ROLE`, and remove their own objects. Never point this setting at a
 shared or production server. Application/runtime identities must never have
 these administrative privileges. Without the explicit flag tests skip; skips
@@ -111,8 +113,9 @@ drift, failed deployment rollback, cross-tenant foreign keys, duplicates, vector
 dimensions/profile alignment, unsafe source metadata and append-only audit
 protection. Provisional RLS denies missing, wrong, malicious and revoked scope
 even after accidental table grants. These checks do not establish final ACL
-semantics: allowed/denied reads under actual runtime logins must be tested when
-their grants and policies ship. OIDC expiry belongs to the identity milestone.
+semantics on their own: [DEV-82 actual-login checks](database-authorization.md)
+cover the final grants and row policies separately. OIDC expiry belongs to the
+identity milestone.
 
 No eval needed because DEV-81 changes database structure and deployment behavior,
 not prompts, routing, retrieval algorithms or answer generation.

@@ -61,6 +61,15 @@ def test_missing_directory(tmp_path: Path) -> None:
         load_migrations(tmp_path / "missing")
 
 
+def test_repository_revisions_are_loadable_and_contiguous() -> None:
+    """The shipped schema and authorization revisions pass deployment validation offline."""
+    root = Path(__file__).resolve().parents[2]
+    loaded = load_migrations(root / "migrations")
+    assert [(item.revision, item.name) for item in loaded] == [
+        (1, "0001_initial_schema.sql"), (2, "0002_authorization.sql"),
+    ]
+
+
 def test_reject_non_dedicated_connection(tmp_path: Path) -> None:
     """Do not nest deployment changes inside an existing caller transaction."""
     (tmp_path / "0001_first.sql").write_text("SELECT 1;")
