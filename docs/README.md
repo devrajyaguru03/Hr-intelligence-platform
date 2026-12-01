@@ -107,9 +107,31 @@ On 2026-11-30, fresh temporary environments on macOS ARM64 installed from
 `uv.lock` using uv 0.12.10 on Python 3.13.3, 3.14.9 and 3.15.0.
 Each environment passed `uv pip check` and `uv run --locked pytest -q`
 with **17 passed and 4 integration tests skipped**. Python 3.14 and 3.15
-emitted upstream LangSmith deprecation warnings. The Docker daemon was
-unavailable, so live PostgreSQL setup and connector transactions remain
-unverified. The first Linux GitHub Actions run is also pending.
+emitted upstream LangSmith deprecation warnings.
+
+On 2026-12-01, live checks against the local PostgreSQL 17 + pgvector container
+passed using a dedicated `hr_dev77_test` database and four restricted test logins.
+Integration tests passed 4/4, unit checks passed 17/17, and the full regression
+suite passed 21/21 with zero skipped tests on Python 3.15. Upstream LangSmith
+deprecation warnings remain. The owner confirmed successful GitHub Actions runs,
+including the merged pull request on main.
+
+Generated local test connection settings are stored privately in Git-ignored
+`.env.test`. To rerun from the repository root in a terminal, load this trusted
+local configuration into a subshell so its values are exported only for the test.
+
+```bash
+(
+  set -a
+  source .env.test
+  set +a
+  HR_RUN_DB_TESTS=1 uv run --locked pytest -q
+)
+```
+
+These logins have connection and schema-usage privileges for connector smoke
+tests. Data-access grants and tenant authorization policies are part of the
+subsequent data-foundation work.
 
 ## Local database setup
 
