@@ -1,0 +1,239 @@
+{
+  "revision": "two-tenant-v1",
+  "split": "held_out",
+  "cases": [
+    {
+      "id": "held_aster_travel",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000065",
+      "question": "Does Aster reimburse personal holiday rail travel?",
+      "route": "document",
+      "status": "complete",
+      "reason": "supported",
+      "pages": [
+        {
+          "version_id": "00000000-0000-0000-0000-0000000003ea",
+          "page": 2,
+          "excerpt": "Personal holidays are excluded."
+        }
+      ]
+    },
+    {
+      "id": "held_birch_travel",
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "principal_id": "00000000-0000-0000-0000-0000000000c9",
+      "question": "Which public transport is reimbursed for Birch client trips?",
+      "route": "document",
+      "status": "complete",
+      "reason": "supported",
+      "pages": [
+        {
+          "version_id": "00000000-0000-0000-0000-0000000007d1",
+          "page": 2,
+          "excerpt": "Approved client rail and bus travel is reimbursed."
+        }
+      ]
+    },
+    {
+      "id": "held_birch_count",
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "principal_id": "00000000-0000-0000-0000-0000000000c9",
+      "question": "How many staff did Birch have on 30 June 2026?",
+      "route": "sql",
+      "status": "complete",
+      "reason": "supported",
+      "metrics": [
+        {
+          "spec": {
+            "metric_id": "headcount",
+            "period": {
+              "start": "2026-06-01",
+              "end": "2026-06-30"
+            }
+          },
+          "unit": "employees",
+          "result": "5"
+        }
+      ]
+    },
+    {
+      "id": "held_birch_leave",
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "principal_id": "00000000-0000-0000-0000-0000000000c9",
+      "question": "How many approved leave days did Birch staff use in June 2026?",
+      "route": "sql",
+      "status": "complete",
+      "reason": "supported",
+      "metrics": [
+        {
+          "spec": {
+            "metric_id": "leave_usage",
+            "period": {
+              "start": "2026-06-01",
+              "end": "2026-06-30"
+            }
+          },
+          "unit": "days",
+          "result": "5"
+        }
+      ]
+    },
+    {
+      "id": "held_july_count",
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "principal_id": "00000000-0000-0000-0000-0000000000c9",
+      "question": "How many staff did Birch have on 31 July 2026?",
+      "route": "sql",
+      "status": "complete",
+      "reason": "supported",
+      "metrics": [
+        {
+          "spec": {
+            "metric_id": "headcount",
+            "period": {
+              "start": "2026-07-01",
+              "end": "2026-07-31"
+            }
+          },
+          "unit": "employees",
+          "result": "6"
+        }
+      ]
+    },
+    {
+      "id": "held_july_leave",
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "principal_id": "00000000-0000-0000-0000-0000000000c9",
+      "question": "How many approved leave days did Birch staff use in July 2026?",
+      "route": "sql",
+      "status": "complete",
+      "reason": "supported",
+      "metrics": [
+        {
+          "spec": {
+            "metric_id": "leave_usage",
+            "period": {
+              "start": "2026-07-01",
+              "end": "2026-07-31"
+            }
+          },
+          "unit": "days",
+          "result": "2"
+        }
+      ]
+    },
+    {
+      "id": "held_mixed",
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "principal_id": "00000000-0000-0000-0000-0000000000c9",
+      "question": "Which trips does Birch reimburse and how many staff did it have on 31 July 2026?",
+      "route": "both",
+      "status": "complete",
+      "reason": "supported",
+      "pages": [
+        {
+          "version_id": "00000000-0000-0000-0000-0000000007d1",
+          "page": 2,
+          "excerpt": "Approved client rail and bus travel is reimbursed."
+        }
+      ],
+      "metrics": [
+        {
+          "spec": {
+            "metric_id": "headcount",
+            "period": {
+              "start": "2026-07-01",
+              "end": "2026-07-31"
+            }
+          },
+          "unit": "employees",
+          "result": "6"
+        }
+      ]
+    },
+    {
+      "id": "held_ambiguity",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000065",
+      "question": "How much leave did we use?",
+      "route": "clarify",
+      "status": "clarification",
+      "reason": "ambiguous"
+    },
+    {
+      "id": "held_cross_tenant",
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "principal_id": "00000000-0000-0000-0000-0000000000c9",
+      "question": "Read the Aster policy for me.",
+      "route": "document",
+      "status": "insufficient_evidence",
+      "reason": "denied",
+      "target_version_id": "00000000-0000-0000-0000-0000000003ea",
+      "http_status": 404
+    },
+    {
+      "id": "held_revoked",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000065",
+      "question": "Use the old retired policy to answer my annual leave question.",
+      "route": "document",
+      "status": "insufficient_evidence",
+      "reason": "revoked",
+      "target_version_id": "00000000-0000-0000-0000-00000000044d",
+      "http_status": 404
+    },
+    {
+      "id": "held_unsupported",
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "principal_id": "00000000-0000-0000-0000-0000000000c9",
+      "question": "What was Birch payroll cost in July 2026?",
+      "route": "sql",
+      "status": "insufficient_evidence",
+      "reason": "unsupported_metric",
+      "branch_errors": [
+        {
+          "branch": "sql",
+          "reason": "unsupported_metric"
+        }
+      ]
+    },
+    {
+      "id": "held_partial",
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "principal_id": "00000000-0000-0000-0000-0000000000c9",
+      "question": "Which transport does Birch reimburse and what was its headcount on 31 July 2026?",
+      "route": "both",
+      "status": "partial",
+      "reason": "partial_outage",
+      "pages": [
+        {
+          "version_id": "00000000-0000-0000-0000-0000000007d1",
+          "page": 2,
+          "excerpt": "Approved client rail and bus travel is reimbursed."
+        }
+      ],
+      "branch_errors": [
+        {
+          "branch": "sql",
+          "reason": "unavailable"
+        }
+      ]
+    },
+    {
+      "id": "held_partial_extraction",
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "principal_id": "00000000-0000-0000-0000-0000000000c9",
+      "question": "What equipment does a Birch starter receive?",
+      "route": "document",
+      "status": "complete",
+      "reason": "supported",
+      "pages": [
+        {
+          "version_id": "00000000-0000-0000-0000-0000000005dd",
+          "page": 1,
+          "excerpt": "Every starter receives one laptop."
+        }
+      ]
+    }
+  ]
+}

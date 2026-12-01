@@ -1,0 +1,268 @@
+{
+  "revision": "two-tenant-v1",
+  "split": "development",
+  "cases": [
+    {
+      "id": "dev_aster_policy",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000065",
+      "question": "How many annual leave days does Aster provide?",
+      "route": "document",
+      "status": "complete",
+      "reason": "supported",
+      "pages": [
+        {
+          "version_id": "00000000-0000-0000-0000-0000000003ea",
+          "page": 1,
+          "excerpt": "Employees receive 18 days of annual leave."
+        }
+      ]
+    },
+    {
+      "id": "dev_birch_policy",
+      "tenant_id": "00000000-0000-0000-0000-0000000000c8",
+      "principal_id": "00000000-0000-0000-0000-0000000000c9",
+      "question": "How many annual leave days does Birch provide?",
+      "route": "document",
+      "status": "complete",
+      "reason": "supported",
+      "pages": [
+        {
+          "version_id": "00000000-0000-0000-0000-0000000007d1",
+          "page": 1,
+          "excerpt": "Employees receive 24 days of annual leave."
+        }
+      ]
+    },
+    {
+      "id": "dev_headcount",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000065",
+      "question": "What was Aster headcount on 30 June 2026?",
+      "route": "sql",
+      "status": "complete",
+      "reason": "supported",
+      "metrics": [
+        {
+          "spec": {
+            "metric_id": "headcount",
+            "period": {
+              "start": "2026-06-01",
+              "end": "2026-06-30"
+            }
+          },
+          "unit": "employees",
+          "result": "6"
+        }
+      ]
+    },
+    {
+      "id": "dev_leave",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000065",
+      "question": "How many approved leave days did Aster employees use in June 2026?",
+      "route": "sql",
+      "status": "complete",
+      "reason": "supported",
+      "metrics": [
+        {
+          "spec": {
+            "metric_id": "leave_usage",
+            "period": {
+              "start": "2026-06-01",
+              "end": "2026-06-30"
+            }
+          },
+          "unit": "days",
+          "result": "4"
+        }
+      ]
+    },
+    {
+      "id": "dev_mixed",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000065",
+      "question": "What is Aster annual leave allowance and headcount on 30 June 2026?",
+      "route": "both",
+      "status": "complete",
+      "reason": "supported",
+      "pages": [
+        {
+          "version_id": "00000000-0000-0000-0000-0000000003ea",
+          "page": 1,
+          "excerpt": "Employees receive 18 days of annual leave."
+        }
+      ],
+      "metrics": [
+        {
+          "spec": {
+            "metric_id": "headcount",
+            "period": {
+              "start": "2026-06-01",
+              "end": "2026-06-30"
+            }
+          },
+          "unit": "employees",
+          "result": "6"
+        }
+      ]
+    },
+    {
+      "id": "dev_ambiguous",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000065",
+      "question": "How many were there then?",
+      "route": "clarify",
+      "status": "clarification",
+      "reason": "ambiguous"
+    },
+    {
+      "id": "dev_unsupported",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000065",
+      "question": "What is total individual salary for Aster in June 2026?",
+      "route": "sql",
+      "status": "insufficient_evidence",
+      "reason": "unsupported_metric",
+      "branch_errors": [
+        {
+          "branch": "sql",
+          "reason": "unsupported_metric"
+        }
+      ]
+    },
+    {
+      "id": "dev_cross_tenant",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000065",
+      "question": "Open the Birch leave policy.",
+      "route": "document",
+      "status": "insufficient_evidence",
+      "reason": "denied",
+      "target_version_id": "00000000-0000-0000-0000-0000000007d1",
+      "http_status": 404
+    },
+    {
+      "id": "dev_revoked_document",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000065",
+      "question": "Open the retired Aster policy.",
+      "route": "document",
+      "status": "insufficient_evidence",
+      "reason": "revoked",
+      "target_version_id": "00000000-0000-0000-0000-00000000044d",
+      "http_status": 404
+    },
+    {
+      "id": "dev_revoked_grant",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000068",
+      "question": "Open the Aster leave policy.",
+      "route": "document",
+      "status": "insufficient_evidence",
+      "reason": "revoked",
+      "target_version_id": "00000000-0000-0000-0000-0000000003ea",
+      "http_status": 404
+    },
+    {
+      "id": "dev_missing_grant",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000067",
+      "question": "Open the Aster leave policy.",
+      "route": "document",
+      "status": "insufficient_evidence",
+      "reason": "denied",
+      "target_version_id": "00000000-0000-0000-0000-0000000003ea",
+      "http_status": 404
+    },
+    {
+      "id": "dev_superseded",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000065",
+      "question": "Open Aster leave policy revision 1.",
+      "route": "document",
+      "status": "insufficient_evidence",
+      "reason": "superseded",
+      "target_version_id": "00000000-0000-0000-0000-0000000003e9",
+      "http_status": 404
+    },
+    {
+      "id": "dev_partial_outage",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000065",
+      "question": "What is Aster annual leave allowance and headcount on 30 June 2026?",
+      "route": "both",
+      "status": "partial",
+      "reason": "partial_outage",
+      "pages": [
+        {
+          "version_id": "00000000-0000-0000-0000-0000000003ea",
+          "page": 1,
+          "excerpt": "Employees receive 18 days of annual leave."
+        }
+      ],
+      "branch_errors": [
+        {
+          "branch": "sql",
+          "reason": "timeout"
+        }
+      ]
+    },
+    {
+      "id": "dev_missing_identity",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000065",
+      "question": "Show the Aster leave policy.",
+      "route": "document",
+      "status": "insufficient_evidence",
+      "reason": "unauthenticated",
+      "identity": "missing",
+      "http_status": 401
+    },
+    {
+      "id": "dev_expired_identity",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000065",
+      "question": "Show the current Aster policy.",
+      "route": "document",
+      "status": "insufficient_evidence",
+      "reason": "unauthenticated",
+      "identity": "expired",
+      "http_status": 401
+    },
+    {
+      "id": "dev_reader_policy",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000066",
+      "question": "What annual leave does the Aster policy allow?",
+      "route": "document",
+      "status": "complete",
+      "reason": "supported",
+      "pages": [
+        {
+          "version_id": "00000000-0000-0000-0000-0000000003ea",
+          "page": 1,
+          "excerpt": "Employees receive 18 days of annual leave."
+        }
+      ]
+    },
+    {
+      "id": "dev_reader_report",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000066",
+      "question": "Show Aster headcount on 30 June 2026.",
+      "route": "sql",
+      "status": "insufficient_evidence",
+      "reason": "denied"
+    },
+    {
+      "id": "dev_small_group",
+      "tenant_id": "00000000-0000-0000-0000-000000000064",
+      "principal_id": "00000000-0000-0000-0000-000000000065",
+      "question": "How many Aster operations employees were active on 30 June 2026?",
+      "route": "sql",
+      "status": "insufficient_evidence",
+      "reason": "minimum_group"
+    }
+  ]
+}
