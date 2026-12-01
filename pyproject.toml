@@ -29,10 +29,12 @@ packages = ["src/hr_intelligence_platform"]
 
 [dependency-groups]
 dev = [
+    "deepeval>=4.3.6",
     "pytest==9.2.0",
 ]
 
 [tool.pytest.ini_options]
+addopts = "-p no:deepeval -p no:rerunfailures -p no:asyncio"
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 markers = ["integration: requires a dedicated PostgreSQL database and role credentials"]

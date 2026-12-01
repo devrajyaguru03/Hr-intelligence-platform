@@ -1,14 +1,17 @@
 """Application entry point for the Company Intelligence Platform API."""
 
 from collections.abc import Callable, AsyncIterator
-from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from contextlib import ExitStack, asynccontextmanager
+from dataclasses import dataclass, replace
+from os import environ
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from .adapters.model_config import model_config_from_environment
+from .adapters.model_resources import open_model_resources
 from .adapters.postgres import DatabaseRole, PostgresConnector
 from .adapters.resources import open_connector
 from .api.errors import ErrorResponse, public_error
@@ -34,19 +37,26 @@ def create_app(build_dependencies: ApiFactory | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(api: FastAPI) -> AsyncIterator[None]:
-        if build_dependencies is None:
+        config = model_config_from_environment(environ, chat=True)
+        with ExitStack() as stack:
+            models = (
+                stack.enter_context(open_model_resources(config, environ, chat=True))
+                if config is not None else None
+            )
+            if models is not None:
+                api.state.model_resources = models
+                stack.callback(delattr, api.state, "model_resources")
+            if build_dependencies is not None:
+                application, retrieval, reporting = (
+                    stack.enter_context(open_connector(role))
+                    for role in (DatabaseRole.APPLICATION, DatabaseRole.RETRIEVAL, DatabaseRole.REPORTING)
+                )
+                dependencies = build_dependencies(application, retrieval, reporting)
+                if models is not None and models.model is not None:
+                    dependencies = replace(dependencies, model=models.model)
+                api.state.dependencies = dependencies
+                stack.callback(delattr, api.state, "dependencies")
             yield
-            return
-        with (
-            open_connector(DatabaseRole.APPLICATION) as application,
-            open_connector(DatabaseRole.RETRIEVAL) as retrieval,
-            open_connector(DatabaseRole.REPORTING) as reporting,
-        ):
-            api.state.dependencies = build_dependencies(application, retrieval, reporting)
-            try:
-                yield
-            finally:
-                del api.state.dependencies
 
     api = FastAPI(
         title="Company Intelligence Platform",

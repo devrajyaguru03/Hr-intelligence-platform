@@ -113,3 +113,43 @@ def test_invalid_http_payload_hides_submitted_values():
     assert response.json()["message"] == "Invalid request"
     assert UUID(response.json()["correlation_id"]).version == 4
     assert "private" not in response.text
+
+
+def test_enabled_api_validates_model_before_opening_database_pools(monkeypatch):
+    from hr_intelligence_platform.backend.adapters.model_config import ModelConfigurationError
+
+    monkeypatch.setenv("HR_MODELS_ENABLED", "1")
+    monkeypatch.setenv("HR_GOOGLE_CHAT_MODEL", "private-synthetic-config")
+    connector = Mock()
+    monkeypatch.setattr(main, "open_connector", connector)
+    with pytest.raises(ModelConfigurationError, match="Invalid model candidate") as error:
+        with TestClient(main.create_app(Mock())):
+            pytest.fail("startup must fail")
+    assert "private-synthetic-config" not in str(error.value)
+    connector.assert_not_called()
+
+
+def test_enabled_api_requires_credentials_without_opening_a_connection(monkeypatch):
+    from hr_intelligence_platform.backend.adapters.model_config import ModelConfigurationError
+
+    monkeypatch.setenv("HR_MODELS_ENABLED", "1")
+    monkeypatch.delenv("HR_GOOGLE_CHAT_MODEL", raising=False)
+    monkeypatch.delenv("HR_GROQ_CHAT_MODEL", raising=False)
+    monkeypatch.delenv("HR_EMBEDDING_DIMENSIONS", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    with pytest.raises(ModelConfigurationError, match="GOOGLE_API_KEY"):
+        with TestClient(main.create_app()):
+            pytest.fail("startup must fail")
+
+
+def test_model_enabled_startup_preserves_health_and_cleans_up(monkeypatch):
+    monkeypatch.setenv("HR_MODELS_ENABLED", "1")
+    monkeypatch.delenv("HR_GOOGLE_CHAT_MODEL", raising=False)
+    monkeypatch.delenv("HR_GROQ_CHAT_MODEL", raising=False)
+    monkeypatch.delenv("HR_EMBEDDING_DIMENSIONS", raising=False)
+    monkeypatch.setenv("GOOGLE_API_KEY", "synthetic-test-credential")
+    app = main.create_app()
+    with TestClient(app) as client:
+        assert app.state.model_resources.model is not None
+        assert client.get("/health").json() == {"status": "ok"}
+    assert not hasattr(app.state, "model_resources")

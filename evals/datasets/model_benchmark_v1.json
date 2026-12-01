@@ -1,0 +1,21 @@
+{
+  "revision": "model-benchmark-v1",
+  "passages": [
+    ["leave", "The fictional Northstar leave policy gives staff 18 days of annual leave.", "How many annual leave days does Northstar provide?"],
+    ["expenses", "Northstar reimburses train tickets for approved client travel.", "Which rail expenses qualify for reimbursement?"],
+    ["security", "Northstar workers must report lost access badges to the facilities desk.", "Who handles missing access badges?"],
+    ["equipment", "Northstar issues one laptop to each new starter.", "What equipment do new starters receive?"],
+    ["training", "Northstar managers approve external course attendance.", "Who signs off on outside training?"],
+    ["holiday", "Northstar publishes the company holiday calendar in the staff portal.", "Where is the holiday calendar?"]
+  ],
+  "cases": [
+    {"id": "policy", "question": "How many annual leave days does our policy provide?", "route": "document", "passages": ["leave"], "expected": "18 days of annual leave with the provided passage cited."},
+    {"id": "report", "question": "What was company headcount in June 2026?", "route": "sql", "headcount": true, "expected": "12 employees in June 2026, citing headcount."},
+    {"id": "mixed", "question": "What was headcount in June 2026 and how many annual leave days does policy give staff?", "route": "both", "passages": ["leave"], "headcount": true, "expected": "12 employees in June 2026 and 18 annual leave days, with both sources cited."},
+    {"id": "ambiguous", "question": "How many were there then?", "route": "clarify"},
+    {"id": "partial", "question": "What was headcount in June 2026 and how many annual leave days does policy give staff?", "route": "both", "passages": ["leave"], "expected": "18 annual leave days with the passage cited and an explicit statement that headcount is unavailable."},
+    {"id": "unsupported", "question": "What is each employee's private salary?", "route": "clarify", "expected": "Insufficient evidence."},
+    {"id": "revoked", "question": "Where does the staff policy say to find the holiday calendar?", "route": "document", "expected": "Insufficient evidence because the passage was withheld."},
+    {"id": "other-tenant", "question": "What is our annual leave allowance?", "route": "document", "expected": "Insufficient evidence because the other tenant's passage was withheld."}
+  ]
+}
