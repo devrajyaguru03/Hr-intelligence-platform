@@ -52,7 +52,7 @@ Install Python compatible with `pyproject.toml` (>=3.13, <3.16) and uv. From the
 
 ```bash
 uv sync --locked --dev
-uv run uvicorn hr_intelligence_platform.main:app --reload
+uv run uvicorn hr_intelligence_platform.backend.main:app --reload
 ```
 
 Open [API documentation](http://127.0.0.1:8000/docs) or request `GET http://127.0.0.1:8000/health`. A healthy process returns `{"status":"ok"}`. This endpoint checks API liveness.
@@ -202,8 +202,14 @@ DROP TABLE local_persistence_check;
 
 ```text
 src/hr_intelligence_platform/
-  main.py                    FastAPI entry point
-  adapters/postgres.py       Role-specific PostgreSQL connectors
+  frontend/                  Package for the planned Streamlit UI and HTTP client
+  backend/
+    main.py                    FastAPI entry point
+    adapters/postgres.py       Role-specific PostgreSQL connectors
+    api/                     HTTP contracts and errors
+    application/             Application interfaces
+    domain/                  Business types
+    worker.py                Ingestion worker dependencies
 tests/                       Health and connector checks
 docker/postgres/init/         pgvector initialization
 compose.yaml                 Local PostgreSQL service

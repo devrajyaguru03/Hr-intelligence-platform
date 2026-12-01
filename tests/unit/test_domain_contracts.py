@@ -5,12 +5,12 @@ from uuid import UUID
 import pytest
 from pydantic import ValidationError
 
-from hr_intelligence_platform.api.documents import JobStatus
-from hr_intelligence_platform.api.questions import QuestionRequest, QuestionResponse
-from hr_intelligence_platform.domain.evidence import DocumentEvidence, ReportEvidence
-from hr_intelligence_platform.domain.identity import TrustedScope
-from hr_intelligence_platform.domain.indexing import IndexingProfile, IndexedChunk
-from hr_intelligence_platform.domain.metrics import ReportSpec
+from hr_intelligence_platform.backend.api.documents import JobStatus
+from hr_intelligence_platform.backend.api.questions import QuestionRequest, QuestionResponse
+from hr_intelligence_platform.backend.domain.evidence import DocumentEvidence, ReportEvidence
+from hr_intelligence_platform.backend.domain.identity import TrustedScope
+from hr_intelligence_platform.backend.domain.indexing import IndexingProfile, IndexedChunk
+from hr_intelligence_platform.backend.domain.metrics import ReportSpec
 
 ID = UUID(int=1)
 PASSAGE = dict(document_id=ID, document_version_id=ID, page=1, chunk_id=ID, excerpt="Policy.")

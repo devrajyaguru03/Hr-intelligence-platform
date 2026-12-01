@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-from hr_intelligence_platform.adapters.postgres import DatabaseRole, PostgresConnector
+from hr_intelligence_platform.backend.adapters.postgres import DatabaseRole, PostgresConnector
 
 
 @pytest.mark.parametrize("role", DatabaseRole)
@@ -48,7 +48,7 @@ def test_empty_configuration_does_not_open_pool(
     from unittest.mock import Mock
 
     pool = Mock()
-    monkeypatch.setattr("hr_intelligence_platform.adapters.postgres.ConnectionPool", pool)
+    monkeypatch.setattr("hr_intelligence_platform.backend.adapters.postgres.ConnectionPool", pool)
     if value is None:
         monkeypatch.delenv(role.value, raising=False)
     else:
@@ -69,7 +69,7 @@ def test_role_pool_configuration(
     from pgvector.psycopg import register_vector
 
     pool = Mock()
-    monkeypatch.setattr("hr_intelligence_platform.adapters.postgres.ConnectionPool", pool)
+    monkeypatch.setattr("hr_intelligence_platform.backend.adapters.postgres.ConnectionPool", pool)
     # A password-free synthetic DSN avoids network calls and credential fixtures.
     dsn = "host=localhost dbname=synthetic_test"
     monkeypatch.setenv(role.value, dsn)

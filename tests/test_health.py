@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from hr_intelligence_platform.main import app
+from hr_intelligence_platform.backend.main import app
 
 
 def test_health_check_returns_ok() -> None:
