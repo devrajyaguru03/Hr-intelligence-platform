@@ -13,6 +13,7 @@ from hr_intelligence_platform.backend.adapters import resources
 from hr_intelligence_platform.backend.adapters.postgres import DatabaseRole
 from hr_intelligence_platform.backend.api.errors import public_error
 from hr_intelligence_platform.backend.api.questions import QuestionRequest
+from hr_intelligence_platform.backend.application.citations import CitationService
 from hr_intelligence_platform.backend.domain.errors import (
     ApplicationError, InaccessibleObject, ProviderUnavailable, UnsupportedMetric,
     UnsupportedUpload, UploadTooLarge,
@@ -70,6 +71,9 @@ def test_api_wires_and_closes_its_scoped_connectors(monkeypatch):
     with TestClient(main.create_app(build)) as client:
         assert client.get("/health").json() == {"status": "ok"}
         build.assert_called_once_with(*connectors)
+        assert isinstance(client.app.state.citations, CitationService)
+        api = client.app
+    assert not hasattr(api.state, "citations")
     assert [c.args[0] for c in constructor.call_args_list] == [
         DatabaseRole.APPLICATION, DatabaseRole.RETRIEVAL, DatabaseRole.REPORTING,
     ]

@@ -35,6 +35,7 @@ upload is durable and queued, not that the PDF has been validated or indexed.
 | --- | --- |
 | `POST /v1/documents` | Multipart form with one `file` part and optional UUID `document_id`; 202 with `document_id`, `version_id`, `job_id` |
 | `GET /v1/jobs/{job_id}` | 200 with identifiers, state, total_pages, extracted_pages, indexed_chunks and terminal reason |
+| `GET /v1/documents/{document_id}/versions/{version}/pages/{page}` | 200 with page coordinates and up to eight ordered indexed chunk excerpts; requires current read access |
 | `DELETE /v1/documents/{document_id}` | 204 with an empty body; requires current write access |
 
 Upload a new document by omitting `document_id`. The server generates the document
@@ -122,3 +123,65 @@ not change LLM behavior.
 Job leasing and fenced worker operations are now available in revision 0006; see
 [job leasing and recovery](job-leasing.md). PDF extraction and the ingestion graph
 remain the next slice.
+
+## Opening citation pages (DEV-92)
+
+The citation route resolves the exact document UUID, version UUID and one-based
+page number. Its response contains `document_id`, `document_version_id`, `page`
+and `chunks`. Each chunk includes those same coordinates, its `chunk_id` and
+`excerpt`. Chunks retain their indexed page order. The response is bounded to
+the first eight indexed chunks; it is an excerpt response, not a full page or
+an original PDF download. Chunk overlaps are preserved as indexed.
+
+The API composition factory (`create_app(build_dependencies=...)`) wraps its
+injected `ApiDependencies.passages` reader in `CitationService`. The configured
+reader must implement the `PassageReader` authorization and auditing contract;
+use `PostgresPassageReader` with the retrieval-role connector and the
+application-role audit writer. Embedding configuration is shared with passage
+search, but opening a page never calls an embedding or chat model. Composition
+can also inject `citations=CitationService(reader)` directly. The existing
+`HR_DOCUMENTS_ENABLED` upload switch alone does not configure a passage reader;
+an unconfigured citation service returns 503 after identity checks.
+
+Every fetch revalidates the token and current membership, then rechecks read
+capability, tenant, principal, current ACL, soft deletion and active version.
+A previous successful fetch grants no future access. Replaced versions become
+invisible; a queued replacement leaves the current active version visible.
+Missing pages, inaccessible documents, mismatched document/version IDs and
+inactive versions return the same 404. Invalid UUIDs or page numbers outside
+1–2147483647 return a generic 422. Missing/expired identity returns 401; inactive
+membership returns 403. All errors carry the existing correlation ID.
+
+Successful excerpts have `Cache-Control: no-store`. PostgreSQL reads use bound
+values and forced row-level security through `hr_retrieval`; content-free audit
+events are persisted through `hr_app`. Audit failure blocks returning evidence.
+Document text, tokens and raw database errors are excluded from error payloads
+and audit fields. No schema changes or new dependencies are required.
+
+Verify with `uv run pytest -q tests/unit/test_citation_api.py` and, on an approved
+isolated PostgreSQL server configured as above,
+`uv run pytest -q tests/integration/test_citations.py`. The latter checks that
+search citations resolve and that later revocation, deletion, replacement,
+tenant changes and principal changes block subsequent HTTP fetches. Existing
+passage tests cover ordered excerpts, the eight-chunk bound and audited failures.
+No eval needed because this endpoint changes deterministic citation delivery,
+not retrieval ranking, prompts, routing or generated answers.
+
+### DEV-92 verification — 2026-12-02
+
+| Check | Result |
+| --- | --- |
+| Unit: `uv run --locked --no-sync pytest -q tests/unit` on macOS/Python 3.15 | 510 passed |
+| Integration: `uv run --locked --no-sync pytest -q -m integration` on Linux/Python 3.14 | 235 passed, 558 deselected |
+| Full regression: `uv run --locked --no-sync pytest -q` on Linux/Python 3.14 | 793 passed |
+| `git diff --check` | Passed |
+
+Final verification had zero failed or skipped tests. Native macOS integration
+and regression runs passed their supported tests but skipped 20 Linux-only
+parser tests; the Linux runs above exercised those too. The 17 existing
+LangSmith deprecation warnings remain. Testing used synthetic fixtures, fixed
+model fakes, the checksum-pinned tokenizer and generated private credentials
+in disposable PostgreSQL 17 + pgvector containers. Those containers were removed.
+The project database and `.env` files were untouched. No paid models ran, and
+no dependencies or migrations were added. No linter or type checker is configured;
+none was added.
