@@ -82,11 +82,28 @@ class PassageReader(Protocol):
     """Read active, authorized passages under verified scope."""
 
     def search(self, scope: TrustedScope, query: str, k: int) -> tuple[DocumentEvidence, ...]:
-        """Return up to k visible passages, rejecting limits outside 1–8."""
+        """Return up to k current-profile passages; empty tuple means no evidence.
+
+        Raise InvalidRetrieval for blank/over-2048-byte text or limits outside
+        1–8, IncompatibleEmbedding for invalid vectors, PermissionDenied for a
+        missing read capability, and ProviderUnavailable for provider failures.
+        """
         ...
 
     def page(self, scope: TrustedScope, ref: PageRef) -> tuple[DocumentEvidence, ...]:
-        """Recheck access and visibility or raise InaccessibleObject."""
+        """Return up to eight page excerpts in ordinal order; recheck visibility.
+
+        Raise InaccessibleObject for missing/revoked/inactive pages,
+        PermissionDenied for missing read capability, ProviderUnavailable on I/O.
+        """
+        ...
+
+
+class QueryEmbedder(Protocol):
+    """Embed queries using the retrieval-query task in the indexed model space."""
+
+    def embed_query(self, profile: IndexingProfile, query: str) -> tuple[float, ...]:
+        """Return a finite, nonzero profile-sized vector or raise ProviderUnavailable."""
         ...
 
 
