@@ -42,6 +42,7 @@ def validate_report(scope: TrustedScope, spec: ReportSpec) -> MetricDefinition:
             or len(set(filters)) != len(filters)
             or not set(spec.dimensions) <= set(metric.allowed_dimensions)
             or not set(filters) <= set(metric.allowed_filters)
-            or any(len(item.value) > 128 for item in spec.filters)):
+            or any(len(item.value) > 128 or "\x00" in item.value
+                   for item in spec.filters)):
         raise UnsupportedMetric()
     return metric

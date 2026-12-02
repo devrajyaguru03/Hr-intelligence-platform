@@ -115,7 +115,13 @@ class ReportReader(Protocol):
         ...
 
     def run(self, scope: TrustedScope, spec: ReportSpec) -> ReportEvidence:
-        """Return bounded results or raise UnsupportedMetric for disallowed fields."""
+        """Return at most 100 aggregate rows, preserving empty/suppressed results.
+
+        Raise PermissionDenied for missing reporting capability, UnsupportedMetric
+        for disallowed fields, ReportLimitExceeded when narrower filters are
+        required, and ProviderUnavailable for storage, timeout or audit failure.
+        Database adapters recheck current membership and tenant scope per read.
+        """
         ...
 
 

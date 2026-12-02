@@ -1,9 +1,10 @@
-# Reporting catalog and curated views (DEV-95)
+# Reporting catalog, curated views and compiler (DEV-95 / DEV-96)
 
 The owner approved these v1 definitions and explicitly approved the fixture
 totals below as data owner on 2026-12-02. No real HR data is used.
-This milestone defines reporting semantics and database access; it does not add
-the SQL Agent, report execution adapter, query compiler or an HTTP endpoint.
+DEV-95 defines reporting semantics and database access. DEV-96 adds the typed
+compiler and report execution adapter. The SQL Agent and HTTP reporting endpoint
+remain separate work.
 
 ## Definitions
 
@@ -68,8 +69,8 @@ semantics](https://www.postgresql.org/docs/17/sql-createview.html). Invoker view
 would require source grants to the reporting login; owner views without forced
 RLS could bypass the tenant boundary. Neither shortcut is used.
 
-The future report adapter must use `PostgresConnector.transaction` with a
-verified tenant/principal, then bind **all five** reporting settings via static,
+The report adapter uses `PostgresConnector.transaction` with a
+verified tenant/principal, then binds **all five** reporting settings via static,
 parameterized `set_config(..., %s, true)` calls in that same transaction:
 
 | Setting | Value |
@@ -88,16 +89,49 @@ settings clear on commit and rollback; never use session-wide setters.
 
 Views produce four grouping levels via CUBE. `department_total=1` means that
 dimension is rolled up; `0` means grouped. The same applies to `location_total`.
-A total-only query must select both flags equal to 1. The future compiler must
-select exactly one grouping level and must never sum rows across grouping levels.
+A total-only query selects both flags equal to 1. The compiler selects exactly
+one grouping level and never sums rows across grouping levels.
 Views emit period, group labels, flags, result and unit only. Their grouping
 threshold is calculated after filtering and uses distinct employees, not leave
 entry count. The adapter must enforce the plan's 100-row result bound, five-second
 statement timeout, safe error mapping and append-only access/denial audit events
 before any report execution is exposed to the API or an agent.
 
-No read adapter is added here, so there is no new runtime reporting/audit path.
-Raw source errors and query contents must never be returned by that future path.
+`PostgresReportReader` implements the existing `ReportReader` interface. Compose
+it with a reporting-role connector and the existing `PostgresAuditWriter` using
+an application-role connector. Business logic and agents receive only the port;
+they must never receive a connection or compiled execution plan. This change
+adds no endpoint, application startup wiring, database migration or dependency.
+
+`compile_report(scope, spec)` revalidates typed requests, checks the catalog, and
+selects one of two static view statements. Grouping flags are bound integers.
+No caller controls identifiers, SQL clauses, joins, operators or result limits.
+Unknown fields, duplicate fields, unsupported metrics and missing/reversed dates
+fail before a reporting transaction opens. NUL text and oversized filters are
+rejected. SQL-looking filter text remains a literal parameter and matches only
+that exact stored value; rejecting punctuation is not a substitute for binding.
+
+All paths, including ungrouped totals, use privacy-suppressed views and the
+connector's read-only transaction with a five-second statement timeout. Results
+are ordered by department/location using the C collation. The query fetches at
+most 101 rows to detect overflow; up to 100 are returned. A 101st row raises
+`ReportLimitExceeded` and returns no partial report. Narrow filters or groupings
+before retrying; do not treat overflow as an empty result. Empty and suppressed
+groups both remain absent. The adapter validates returned periods, units,
+grouping flags, labels and finite numeric results before returning evidence,
+with the original spec and a UTC observation timestamp.
+
+Every catalog/read operation records a content-free audit event through the
+separate write transaction. A missing local capability records denied access.
+Database RLS returns no rows for absent/revoked memberships, indistinguishably
+from empty or suppressed results; successful empty reads are audited as allowed
+operations without claiming current membership. Audit failures prevent evidence
+return. Query errors and timeouts become generic `ProviderUnavailable` failures.
+Filters, result values, connection settings and raw exceptions are never logged.
+
+The catalog describes public metric semantics and does not query HR data or
+cache authorization. Possession of catalog metadata grants no report access:
+every execution independently checks local capability and current database RLS.
 
 ## Synthetic fixture totals for data-owner sign-off
 
@@ -133,8 +167,8 @@ pool reuse/rollback, source privileges and cross-tenant foreign keys. Existing
 authentication tests cover missing and expired OIDC identity; this issue adds no
 authentication route. Run the entire regression suite, including `/health`.
 
-No eval needed because DEV-95 changes deterministic metric definitions and
-database views, not prompts, routing, retrieval or answer generation.
+No eval needed because DEV-95 and DEV-96 change deterministic metric definitions,
+database views and compilation, not prompts, routing, retrieval or answer generation.
 No dependencies were added; no production migration is applied by the tests.
 
 The five-person threshold does not provide differential privacy: comparing
@@ -168,3 +202,30 @@ environment; Linux parser checks used the existing Python 3.14 test image and
 the current whitelisted source. No model calls were made. Existing upstream
 LangSmith deprecation warnings remain. No linter or type checker is configured,
 and none was added. `git diff --check` passed.
+
+## DEV-96 verification evidence — 2026-12-02
+
+DEV-96 is Complete after owner approval, implementation review, and the checks
+below. Tests used a fresh disposable PostgreSQL 17 + pgvector container,
+generated private credentials and the actual restricted database logins.
+The existing application database was not modified. Temporary test containers
+and databases were removed. No owner secrets or real HR data were read.
+
+| Check | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| `uv run --locked --no-sync pytest -q tests/integration/test_reports.py` | 24 | 0 | 0 |
+| `uv run --locked --no-sync pytest -q tests/unit` | 650 | 0 | 0 |
+| `uv run --locked --no-sync pytest -q -m integration` on macOS | 266 | 0 | 20 Linux-only |
+| `uv run --locked --no-sync pytest -q`, including `/health` | 965 | 0 | 20 Linux-only |
+| The 20 skipped parser/pipeline cases rerun in Linux | 20 | 0 | 0 |
+
+Every required case passed across the two platforms. Reporting coverage checks
+both metrics and all five dimension orderings, filtering before suppression,
+literal injection strings, missing permission, revoked membership, foreign
+scope, exact decimal evidence, timeout configuration, pooled setting cleanup,
+100-row acceptance and 101-row rejection. Offline coverage also checks query
+cancellation, malformed results, safe failures and mandatory audit delivery.
+Existing authentication regression tests cover missing and expired tokens.
+`git diff --check` passed. Existing upstream LangSmith deprecation warnings
+remain. No linter/type checker is configured; none was added. No dependencies,
+schema changes, model calls, commits or pushes were needed.
