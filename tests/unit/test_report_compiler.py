@@ -105,6 +105,7 @@ def test_execution_binds_settings_and_returns_exact_evidence_after_transaction()
     result = adapter.run(scope(), spec())
     connector.transaction.assert_called_once_with(scope().tenant_id, scope().principal_id)
     assert result.spec == spec()
+    assert result.catalog_version == "v1"
     assert result.unit == "people" and result.rows[0].result == Decimal(6)
     assert result.observed_at.utcoffset().total_seconds() == 0
     settings, query = conn.execute.call_args_list

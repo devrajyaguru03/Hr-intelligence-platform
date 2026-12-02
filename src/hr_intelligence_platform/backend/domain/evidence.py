@@ -1,6 +1,6 @@
 """Evidence returned by scope-aware passage and report readers."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import AwareDatetime, Field
@@ -28,6 +28,7 @@ class ReportEvidence(Contract):
     """A report result, its exact inputs, unit and observation time."""
 
     spec: ReportSpec
+    catalog_version: Literal["v1"] = "v1"
     unit: Text
     rows: Annotated[tuple[ReportRow, ...], Field(max_length=100)]
     observed_at: AwareDatetime

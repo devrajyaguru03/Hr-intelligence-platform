@@ -110,7 +110,8 @@ def _checked_evidence(scope: TrustedScope, spec: ReportSpec, value: ReportEviden
     except ValidationError:
         raise ProviderUnavailable() from None
     metric = validate_report(scope, spec)
-    if evidence.spec != spec or evidence.unit != metric.unit:
+    if (evidence.spec != spec or evidence.unit != metric.unit
+            or evidence.catalog_version != metric.catalog_version):
         raise ProviderUnavailable()
     groups = set()
     for row in evidence.rows:
