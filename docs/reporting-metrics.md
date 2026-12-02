@@ -6,6 +6,98 @@ DEV-95 defines reporting semantics and database access. DEV-96 adds the typed
 compiler and report execution adapter. The SQL Agent and HTTP reporting endpoint
 remain separate work.
 
+## DEV-98 numerical correctness and isolation
+
+Report evidence now includes `catalog_version: "v1"` alongside its original
+`spec` (metric ID, inclusive period, dimensions and filters), unit, rows and UTC
+observation time. The adapter sets the version from the approved catalog, and
+the SQL Agent validates it before accepting evidence. The v1 default preserves
+existing Python constructors; unsupported or null versions are rejected during
+validation. This adds no endpoint, database migration or dependency.
+
+`tests/reporting_oracle.py` provides an independent Python calculation over a
+synthetic ledger, without importing the production compiler, catalog or views.
+Its totals are anchored to hand-calculated unit tests, then compared with actual
+restricted-role reads in `tests/integration/test_reporting_correctness.py`.
+The two tenants deliberately share employee keys but have different totals:
+
+| November 2026 | First tenant | Second tenant |
+| --- | --- | --- |
+| Headcount at November 30 | 16 people | 20 people |
+| Approved leave in November | 25.50 days | 37.00 days |
+
+These are test expectations under the existing approved v1 rules, not new
+business definitions. The matrix compares 300 requests across both metrics,
+two tenants, five grouping orders, three periods and applicable filters. It
+checks exact Decimal values, distinct groups and metric/version/period/unit
+metadata, including empty responses. Further tests cover:
+
+- Inclusive period boundaries and exclusive employment-end dates, including
+  facts before hire and on/after employment end.
+- Valid null employment ends, rejected null leave dates/amounts/status, and
+  fail-closed adapter handling of null or zero aggregates.
+- Four-person groups with many leave entries: privacy counts distinct people,
+  not rows, and suppression happens after filters.
+- Identical business-date results under UTC, Asia/Kolkata and Los Angeles
+  database session timezones. Sources are already local dates; timestamp
+  conversion remains the curated loader's responsibility.
+- A real statement cancellation, transaction rollback and caller retry, followed
+  by membership revocation. Reads do not retry automatically or reuse evidence;
+  each retry binds current scope/settings and checks current database access.
+
+Existing reporting and authentication regressions additionally cover missing
+capabilities, foreign principals, revoked access, SQL-injection filter strings,
+expired/missing identity, safe errors and audit events. These tests use synthetic
+records and disposable databases; no real HR data or application secrets.
+
+Run offline checks with:
+
+```sh
+uv run --locked --no-sync pytest -q tests/unit/test_reporting_oracle.py tests/unit/test_report_compiler.py tests/unit/test_sql_agent.py
+```
+
+For database checks, first obtain approval to use an isolated PostgreSQL 17 +
+pgvector server. Supply private generated test-role settings as described in
+[database authorization](database-authorization.md), without loading `.env`:
+
+```sh
+uv run --locked --no-sync pytest -q tests/integration/test_reporting_correctness.py tests/integration/test_reports.py tests/integration/test_reporting_catalog.py tests/integration/test_sql_deep_agent.py
+uv run --locked --no-sync pytest -q tests/unit
+uv run --locked --no-sync pytest -q -m integration
+uv run --locked --no-sync pytest -q
+```
+
+No new eval needed because DEV-98 checks deterministic reporting arithmetic,
+metadata and isolation; it changes no prompt, routing or answer generation.
+The existing offline SQL Agent enforcement dataset can also be rerun without a
+judge or network calls using `pytest -c evals/pytest.ini
+evals/test_sql_agent_eval.py -k offline`. Keep DeepEval dotenv/legacy-keyfile
+loading and telemetry disabled as required by that runner. Live model selection
+evaluations remain separate and require approval before running.
+
+### DEV-98 verification evidence — 2026-12-02
+
+DEV-98 is Complete. Verification used a disposable loopback-only PostgreSQL 17 +
+pgvector container with generated private credentials, actual restricted runtime
+logins and the non-bypass migration role. The application database and owner
+secrets were not used. Test databases and the disposable container were removed.
+
+| Check | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Four focused reporting/SQL integration files | 58 | 0 | 0 |
+| Unit suite | 713 | 0 | 0 |
+| Integration suite on macOS | 277 | 0 | 20 Linux-only |
+| Full regression suite, including `/health`, on macOS | 1040 | 0 | 20 Linux-only |
+| All 20 skipped parser/pipeline cases rerun in Linux | 20 | 0 | 0 |
+| Existing offline SQL Agent evaluation gates | 9 | 0 | 0 |
+
+All required cases passed across the two platforms. The 24 live SQL evaluation
+cases were deliberately deselected; no paid model or judge calls were made.
+Existing upstream LangSmith/DeepEval Python deprecation warnings remain.
+`git diff --check` passed. No linter or type checker is configured; none was
+added. No dependency, schema, commit, push or Linear-status changes were made.
+The existing privacy-inference and source-curation risks below still apply.
+
 ## Definitions
 
 | Catalog field | Headcount | Leave usage |

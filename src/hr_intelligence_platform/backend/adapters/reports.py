@@ -105,6 +105,7 @@ class PostgresReportReader:
                 conn.execute(BIND_REPORT_SETTINGS, plan.settings)
                 records = conn.execute(plan.statement, plan.parameters).fetchmany(MAX_REPORT_ROWS + 1)
                 rows = _rows(plan, records)
-            return ReportEvidence(spec=plan.spec, unit=plan.metric.unit, rows=rows,
+            return ReportEvidence(spec=plan.spec, catalog_version=plan.metric.catalog_version,
+                                  unit=plan.metric.unit, rows=rows,
                                   observed_at=datetime.now(timezone.utc))
         return self._read(scope, operation)

@@ -218,7 +218,8 @@ def test_safe_failure_mapping(source, error, status, caplog):
     assert "private credential" not in repr(result) + caplog.text
 
 
-@pytest.mark.parametrize("update", [{"unit": "salary"}, {"spec": SPEC.model_copy(update={"metric_id": "salary"})},
+@pytest.mark.parametrize("update", [{"unit": "salary"}, {"catalog_version": "v2"}, {"catalog_version": None},
+    {"spec": SPEC.model_copy(update={"metric_id": "salary"})},
     {"rows": (ReportRow(result=Decimal(1)),)}, {"rows": (ReportRow(result=Decimal("6.5")),)},
     {"rows": (ReportRow(result=Decimal(6)), ReportRow(result=Decimal(6)))},
     {"rows": tuple(ReportRow(result=Decimal(6)) for _ in range(101))}])
