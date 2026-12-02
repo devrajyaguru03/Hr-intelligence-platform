@@ -1,0 +1,20 @@
+{
+  "revision": "retrieval-v1",
+  "description": "Synthetic geometry baseline; no claim about real embedding model recall.",
+  "passages": [
+    {"id": "leave_a", "text": "Synthetic leave policy A", "vector": [1, 0.05, 0]},
+    {"id": "leave_b", "text": "Synthetic leave policy B", "vector": [1, 0.1, 0]},
+    {"id": "leave_c", "text": "Synthetic leave policy C", "vector": [1, 0.15, 0]},
+    {"id": "benefits_a", "text": "Synthetic benefits policy A", "vector": [0, 1, 0.05]},
+    {"id": "benefits_b", "text": "Synthetic benefits policy B", "vector": [0, 1, 0.1]},
+    {"id": "benefits_c", "text": "Synthetic benefits policy C", "vector": [0, 1, 0.15]},
+    {"id": "remote_a", "text": "Synthetic remote work policy A", "vector": [0.05, 0, 1]},
+    {"id": "remote_b", "text": "Synthetic remote work policy B", "vector": [0.1, 0, 1]},
+    {"id": "remote_c", "text": "Synthetic remote work policy C", "vector": [0.15, 0, 1]}
+  ],
+  "cases": [
+    {"id": "leave", "question": "What is the synthetic leave policy?", "vector": [1, 0, 0], "expected": ["leave_a", "leave_b", "leave_c"]},
+    {"id": "benefits", "question": "What are the synthetic benefits?", "vector": [0, 1, 0], "expected": ["benefits_a", "benefits_b", "benefits_c"]},
+    {"id": "remote", "question": "What is the synthetic remote work policy?", "vector": [0, 0, 1], "expected": ["remote_a", "remote_b", "remote_c"]}
+  ]
+}

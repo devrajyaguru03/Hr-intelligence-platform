@@ -35,3 +35,11 @@ class ProviderUnavailable(ApplicationError):
 
 class LeaseLost(ApplicationError):
     """The worker no longer holds the current lease."""
+
+
+class InvalidRetrieval(ApplicationError):
+    """Search text or result limits violate the bounded retrieval contract."""
+
+
+class IncompatibleEmbedding(ApplicationError):
+    """The query vector cannot be compared with the configured index profile."""
