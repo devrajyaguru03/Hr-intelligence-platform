@@ -123,6 +123,11 @@ class GoogleChat:
     def __init__(self, model: ChatGoogleGenerativeAI) -> None:
         self._model = model
 
+    @property
+    def model(self) -> ChatGoogleGenerativeAI:
+        """Expose the owned tool-capable model to agent composition at entry points."""
+        return self._model
+
     def generate(self, system: str, data: str, schema: type[T], timeout: float) -> str:
         """Return completed text from Gemini or raise a provider integration failure."""
         with tracing_context(enabled=False):

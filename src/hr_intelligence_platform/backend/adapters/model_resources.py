@@ -1,7 +1,7 @@
 """Build and close provider clients at the process boundary."""
 
-from collections.abc import Iterator, Mapping
-from contextlib import ExitStack, contextmanager
+from collections.abc import AsyncIterator, Iterator, Mapping
+from contextlib import ExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass
 
 import httpx
@@ -50,6 +50,16 @@ def open_google_chat(config: ModelConfig, environment: Mapping[str, str]) -> Ite
         yield GoogleChat(google)
     finally:
         google.client.close()
+
+
+@asynccontextmanager
+async def open_document_model(config: ModelConfig, environment: Mapping[str, str]) -> AsyncIterator[ChatGoogleGenerativeAI]:
+    """Own the native agent model and close both asynchronous and synchronous clients."""
+    with open_google_chat(config, environment) as transport:
+        try:
+            yield transport.model
+        finally:
+            await transport.model.client.aio.aclose()
 
 
 @contextmanager
