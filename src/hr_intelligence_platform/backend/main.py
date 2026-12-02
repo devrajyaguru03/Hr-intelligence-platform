@@ -25,6 +25,7 @@ from .adapters.audit import PostgresAuditWriter
 from .adapters.readiness import PostgresReadiness
 from .api.documents import router as documents_router
 from .application.ingest import DocumentService
+from .application.chunking import CHUNKER_VERSION
 from .adapters.documents import PostgresDocumentStore
 from .adapters.model_config import ModelConfig
 from .api.errors import ErrorResponse, public_error
@@ -92,7 +93,7 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
                 try:
                     upload_limit = int(environ.get("HR_UPLOAD_MAX_BYTES", "10485760"))
                     dimensions = int(environ.get("HR_EMBEDDING_DIMENSIONS", "768"))
-                    profile = ModelConfig(dimensions=dimensions).profile("page-600-overlap-80-v1")
+                    profile = ModelConfig(dimensions=dimensions).profile(CHUNKER_VERSION)
                 except ValueError:
                     raise ValueError("Invalid document upload configuration") from None
                 if application is None:

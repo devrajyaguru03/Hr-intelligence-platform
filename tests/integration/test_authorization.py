@@ -85,7 +85,7 @@ def authorized(database: DatabaseFixture, monkeypatch: pytest.MonkeyPatch) -> Au
     migration_dsn = private_dsn("MIGRATION_ROLE_TEST_DATABASE_URL", dbname)
     with psycopg.connect(migration_dsn, autocommit=True, connect_timeout=5) as deploy:
         assert deploy.execute("SELECT current_user").fetchone() == ("hr_migrator",)
-        assert apply_migrations(deploy, ROOT / "migrations") == (1, 2, 3, 4, 5, 6)
+        assert apply_migrations(deploy, ROOT / "migrations") == (1, 2, 3, 4, 5, 6, 7)
         # A reporting fixture defines a view boundary, not production HR semantics.
         deploy.execute("CREATE TABLE reporting.synthetic_source "
                        "(tenant_id uuid, principal_id uuid, amount integer)")
@@ -279,13 +279,14 @@ def test_readers_never_receive_original_pdf_or_unauthorized_cache(
 def test_helpers_future_objects_and_ownership_remain_private(
     authorized: AuthorizationFixture,
 ) -> None:
-    """Only reviewed readiness/document routines gain scoped owner privileges."""
+    """Only reviewed readiness/document/ingestion routines gain scoped owner privileges."""
     admin, _, _, _, _ = authorized
     assert set(admin.execute("SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
                              "WHERE n.nspname='app' AND p.prosecdef").fetchall()) == {
         ("schema_is_current",), ("submit_pdf",), ("soft_delete_document",), ("indexed_chunk_count",),
         ("lease_allows",), ("lock_lease",), ("claim_job",), ("renew_job",),
         ("stage_job",), ("publish_job",), ("fail_job",),
+        ("ingestion_source",), ("ingestion_cache",), ("ingestion_coverage",),
     }
     assert admin.execute(
         "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace, "

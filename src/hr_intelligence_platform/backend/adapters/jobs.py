@@ -2,6 +2,8 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from math import isfinite
+import re
 from typing import get_args
 from uuid import uuid4
 
@@ -12,7 +14,9 @@ from pydantic import ValidationError
 from .postgres import DatabaseRole, PostgresConnector
 from ..domain.errors import LeaseLost, ProviderUnavailable
 from ..domain.identity import TrustedScope
-from ..domain.indexing import FailureReason, IndexedChunk, Lease, Submission
+from ..domain.indexing import FailureReason, IndexedChunk, IndexingProfile, Lease, Submission
+from ..domain.ingestion import IngestionSource
+from ..domain.extraction import ExtractionResult
 
 MAX_STAGE_CHUNKS = 128
 
@@ -79,6 +83,41 @@ class PostgresJobStore:
                 raise ProviderUnavailable()
             return Lease(submission=lease.submission, scope=lease.scope, token=lease.token,
                          expires_at=row[0])
+
+    def source(self, lease: Lease) -> IngestionSource:
+        """Return a lease-authorized PDF/profile, or safe LeaseLost/ProviderUnavailable."""
+        with self._operation(lease) as conn:
+            row = conn.execute('SELECT * FROM app.ingestion_source(%s,%s)',
+                               (lease.submission.job_id, lease.token)).fetchone()
+            if row is None:
+                raise ProviderUnavailable()
+            return IngestionSource(pdf=row[0], profile=IndexingProfile(
+                model=row[1], dimensions=row[2], chunker_version=row[3]))
+
+    def cached(self, lease: Lease, hashes: tuple[str, ...]) -> dict[str, tuple[float, ...]]:
+        """Read bounded tenant/profile cache entries; reject malformed keys before I/O."""
+        if (not isinstance(hashes, tuple) or not 1 <= len(hashes) <= 128
+                or any(not isinstance(key, str) or not re.fullmatch('[0-9a-f]{64}', key) for key in hashes)):
+            raise ValueError('Invalid cache keys')
+        with self._operation(lease) as conn:
+            rows = conn.execute('SELECT * FROM app.ingestion_cache(%s,%s,%s)',
+                                (lease.submission.job_id, lease.token, Jsonb(hashes))).fetchall()
+            result = {}
+            for key, vector in rows:
+                if (key not in hashes or not isinstance(vector, list) or not vector
+                        or any(type(v) not in (int, float) or not isfinite(v) for v in vector)):
+                    raise ProviderUnavailable()
+                result[key] = tuple(vector)
+            return result
+
+    def coverage(self, lease: Lease, result: ExtractionResult) -> None:
+        """Persist validated extraction coverage, or raise LeaseLost/ProviderUnavailable."""
+        if not isinstance(result, ExtractionResult):
+            raise ValueError('Validated extraction required')
+        with self._operation(lease) as conn:
+            conn.execute('SELECT app.ingestion_coverage(%s,%s,%s,%s)',
+                         (lease.submission.job_id, lease.token, result.total_pages,
+                          list(result.extracted_pages)))
 
     def stage(self, lease: Lease, chunks: tuple[IndexedChunk, ...]) -> None:
         """Stage 1–128 validated chunks; raise ValueError, LeaseLost or ProviderUnavailable."""

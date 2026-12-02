@@ -13,6 +13,7 @@ from hr_intelligence_platform.backend.adapters.postgres import DatabaseRole, Pos
 from hr_intelligence_platform.backend.domain.errors import LeaseLost, ProviderUnavailable
 from hr_intelligence_platform.backend.domain.identity import TrustedScope
 from hr_intelligence_platform.backend.domain.indexing import IndexedChunk, Lease, Submission
+from hr_intelligence_platform.backend.domain.extraction import ExtractionResult
 from hr_intelligence_platform.backend.worker import postgres_worker_dependencies
 
 
@@ -47,12 +48,14 @@ def test_claim_idle_and_typed_result(store, lease):
     connector.transaction.assert_not_called()
 
 
-@pytest.mark.parametrize('method', ['claim', 'renew', 'stage', 'publish', 'fail'])
+@pytest.mark.parametrize('method', ['claim', 'renew', 'stage', 'publish', 'fail', 'source', 'cached', 'coverage'])
 def test_provider_diagnostics_are_hidden(store, lease, method, caplog):
     jobs, conn, _ = store
     conn.execute.side_effect = psycopg.OperationalError('private synthetic credential')
     args = {'claim': (), 'renew': (lease,), 'stage': (lease, (IndexedChunk(page=1, ordinal=0,
-            text='synthetic', embedding=(1, 2, 3)),)), 'publish': (lease, 1), 'fail': (lease, 'unavailable')}
+            text='synthetic', embedding=(1, 2, 3)),)), 'publish': (lease, 1), 'fail': (lease, 'unavailable'),
+            'source': (lease,), 'cached': (lease, ('0' * 64,)),
+            'coverage': (lease, ExtractionResult(status='failed', reason='invalid_pdf'))}
     with pytest.raises(ProviderUnavailable) as error:
         getattr(jobs, method)(*args[method], **({'retryable': True} if method == 'fail' else {}))
     assert 'private' not in str(error.value) + caplog.text
@@ -108,3 +111,33 @@ def test_entry_point_composes_job_store(store):
     dependencies = postgres_worker_dependencies(connector, embedder)
     assert isinstance(dependencies.jobs, PostgresJobStore)
     assert dependencies.embedder is embedder
+
+
+@pytest.mark.parametrize('keys', [(), ('x',), ("'; DROP SCHEMA app; --",), (None,), ['0' * 64],
+                                ('0' * 64,) * 129])
+def test_cache_keys_are_validated_before_database_access(store, lease, keys):
+    jobs, conn, _ = store
+    with pytest.raises(ValueError):
+        jobs.cached(lease, keys)
+    conn.execute.assert_not_called()
+
+
+def test_new_reads_validate_database_outputs_without_exposing_source(store, lease):
+    jobs, conn, _ = store
+    conn.execute.return_value.fetchone.return_value = (b'%PDF-synthetic-private', 'synthetic', 3, 'v1')
+    source = jobs.source(lease)
+    assert source.profile.dimensions == 3
+    assert 'private' not in repr(source)
+    conn.execute.return_value.fetchone.return_value = (b'invalid-private', 'synthetic', 3, 'v1')
+    with pytest.raises(ProviderUnavailable) as error:
+        jobs.source(lease)
+    assert 'private' not in str(error.value)
+
+
+@pytest.mark.parametrize('rows', [[('unexpected', [1, 2, 3])], [('0' * 64, None)],
+                                [('0' * 64, [float('inf')])], [('0' * 64, [True])]])
+def test_cache_invalid_database_output_is_safe(store, lease, rows):
+    jobs, conn, _ = store
+    conn.execute.return_value.fetchall.return_value = rows
+    with pytest.raises(ProviderUnavailable):
+        jobs.cached(lease, ('0' * 64,))

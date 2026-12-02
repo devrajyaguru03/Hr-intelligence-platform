@@ -239,6 +239,9 @@ docs/AGENTS.md               Local coding agent instructions
 See [readiness, safe errors and audit outcomes](readiness-and-errors.md) for
 health probes, correlation IDs, secure request logging and deployment checks.
 
+See [resumable PDF ingestion](pdf-ingestion.md) for the worker command, durable
+batch recovery, indexing profiles, migration 0007 and security boundaries.
+
 See [bounded PDF extraction and chunking](pdf-extraction.md) for parser limits,
 page coverage, offline Google tokenizer setup and ingestion integration.
 
