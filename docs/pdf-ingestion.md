@@ -22,10 +22,14 @@ never accepted. Earlier successful batches remain available.
 
 ## Deployment and one-job command
 
-Apply all seven migrations as the separate non-bypass `hr_migrator` deployment
-identity before deploying the API/worker. Readiness now requires revision 7.
+Apply all eight migrations as the separate non-bypass `hr_migrator` deployment
+identity before deploying the API/worker. Readiness now requires revision 8.
 Migration 0007 adds three narrowly granted routines, not new runtime table-write
 privileges. Do not edit previously applied migrations or immutable profiles.
+
+DEV-90 adds the separate [retention cleanup command](retention.md), its explicit
+operator policy, and publication concurrency verification. It makes no paid
+model calls and does not run automatically during ingestion.
 
 Use Linux for the resource-limited parser. Provision the checksum-pinned
 tokenizer described in [PDF extraction](pdf-extraction.md) into a read-only

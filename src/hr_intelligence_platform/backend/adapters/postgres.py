@@ -74,7 +74,7 @@ class PostgresConnector:
 
     @contextmanager
     def claim_transaction(self) -> Iterator[Connection]:
-        """Yield an unscoped transaction for the ingestion-only claim routine.
+        """Yield an unscoped transaction for ingestion-only claim/retention routines.
 
         Raises ValueError for other roles. Statement and pool waits remain bounded;
         transaction-local scope established by the routine clears on exit.

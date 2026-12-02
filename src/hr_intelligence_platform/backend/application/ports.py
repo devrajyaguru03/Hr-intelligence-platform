@@ -11,6 +11,15 @@ from ..domain.metrics import MetricDefinition, ReportSpec
 from ..domain.questions import Route
 from ..domain.extraction import ExtractionResult
 from ..domain.ingestion import IngestionSource
+from ..domain.retention import RetentionPolicy, RetentionResult
+
+
+class RetentionStore(Protocol):
+    """Remove only expired content under an operator-controlled policy."""
+
+    def purge(self, policy: RetentionPolicy) -> RetentionResult:
+        """Commit one bounded batch or raise ProviderUnavailable, retaining data on error."""
+        ...
 
 
 class PdfExtractor(Protocol):
