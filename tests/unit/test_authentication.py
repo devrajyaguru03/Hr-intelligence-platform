@@ -291,6 +291,97 @@ def test_api_authentication_errors_are_safe_and_correlated(headers):
     assert "private" not in response.text
 
 
+@pytest.mark.parametrize("invalid", ["expired", "forged", "wrong_audience", "wrong_issuer"])
+def test_invalid_signed_tokens_never_resolve_http_membership(
+    signing_keys: list[rsa.RSAPrivateKey], invalid: str, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Reject invalid signed identities at HTTP entry before consulting membership."""
+    verifier, http = verifier_for(lambda _: httpx.Response(
+        200, json={"keys": [jwk(signing_keys[0])]}))
+    store = IdentityFake()
+    changes = {
+        "expired": {"exp": NOW},
+        "forged": {},
+        "wrong_audience": {"aud": "another-api"},
+        "wrong_issuer": {"iss": "https://attacker.invalid/"},
+    }
+    key = signing_keys[1] if invalid == "forged" else signing_keys[0]
+    value = token(key, changes=changes[invalid])
+    with http, TestClient(fixture_app(AuthenticationService(verifier, store, store))) as client:
+        response = client.get("/fixture/identity", headers={"authorization": "Bearer " + value})
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+    assert response.json() == {
+        "message": "Authentication required",
+        "correlation_id": response.headers["x-correlation-id"],
+    }
+    assert store.calls == 0
+    assert len(store.events) == 1
+    event = store.events[0]
+    assert event.outcome == "denied"
+    assert event.scope is None
+    assert event.actor_ref is None
+    assert str(event.correlation_id) == response.headers["x-correlation-id"]
+    for private in (value, "synthetic-user", "attacker.invalid", "another-api"):
+        assert private not in response.text
+        assert private not in caplog.text
+        assert private not in str(store.events)
+
+
+def test_http_renewal_rotation_and_revocation_use_fresh_membership(
+    signing_keys: list[rsa.RSAPrivateKey], caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Renewed tokens and cached signing keys cannot preserve revoked permissions."""
+    clock = [100.0]
+    keys = [jwk(signing_keys[0])]
+    handler = Mock(side_effect=lambda _: httpx.Response(200, json={"keys": list(keys)}))
+    verifier, http = verifier_for(handler, lambda: clock[0])
+    store = IdentityFake()
+    original = token(signing_keys[0])
+    renewed = token(signing_keys[1], kid="two", changes={
+        "exp": NOW + 600, "tenant_id": str(UUID(int=999)),
+        "capabilities": ["reports:read"],
+    })
+    with http, TestClient(fixture_app(AuthenticationService(verifier, store, store))) as client:
+        first = client.get("/fixture/identity", headers={"authorization": "Bearer " + original})
+        assert first.status_code == 200
+        assert first.json()["tenant_id"] == str(SCOPE.tenant_id)
+        keys[:] = [jwk(signing_keys[1], "two")]
+        clock[0] += 31
+        headers = {"authorization": "Bearer " + renewed}
+        refreshed = client.get("/fixture/identity", headers=headers)
+        assert refreshed.status_code == 200
+        assert refreshed.json() == first.json()
+
+        # Capability changes apply even while the renewed token and key remain valid.
+        store.membership = Membership(scope=TrustedScope(
+            tenant_id=SCOPE.tenant_id, principal_id=SCOPE.principal_id,
+            capabilities=frozenset({"reports:read"}),
+        ), active=True)
+        assert client.get("/fixture/report", headers=headers).status_code == 200
+        store.membership = Membership(scope=SCOPE, active=True)
+        denied = client.get("/fixture/report", headers=headers)
+        assert denied.status_code == 403
+        store.membership = Membership(scope=SCOPE, active=False)
+        revoked = client.get("/fixture/identity", headers=headers)
+        assert revoked.status_code == 403
+        assert revoked.json()["message"] == "Access denied"
+        assert revoked.json()["correlation_id"] == revoked.headers["x-correlation-id"]
+
+        removed_key = client.get("/fixture/identity", headers={"authorization": "Bearer " + original})
+        assert removed_key.status_code == 401
+
+    assert store.calls == 5
+    assert handler.call_count == 2
+    assert [event.outcome for event in store.events] == [
+        "allowed", "allowed", "allowed", "allowed", "allowed", "denied", "denied", "denied",
+    ]
+    for private in (original, renewed, "synthetic-user"):
+        assert private not in caplog.text
+        assert private not in str(store.events)
+
+
 def test_missing_identity_setup_and_provider_and_audit_outage_fail_closed():
     with TestClient(fixture_app(None)) as client:
         assert client.get("/fixture/identity").status_code == 503

@@ -136,3 +136,30 @@ Unit tests exercise signed synthetic tokens through an in-memory JWKS transport;
 integration tests use the real non-owner database logins for membership, revocation,
 RLS isolation, grants, and append-only audit behavior. No real provider or paid
 model is contacted. No eval needed because this feature does not change LLM behavior.
+
+HTTP regression checks reject expired, forged, wrong-audience and wrong-issuer
+tokens before membership lookup, returning a generic correlated 401 and a redacted
+denial audit event. A renewal/rotation sequence checks that valid renewed tokens
+still observe capability removal and membership revocation, and that removed
+signing keys are rejected after refresh. Database coverage also alternates verified
+subjects from two tenants through a single-connection pool, checking distinct
+scopes and transaction-local identity cleanup.
+
+## Verification evidence — 2026-12-02
+
+Verified using the locked Python 3.15 environment and a fresh, loopback-only
+`pgvector/pgvector:0.8.7-pg17-bookworm` container running PostgreSQL 17.12.
+Generated credentials stayed in process memory and subprocess environments;
+no `.env` or real HR data was read. Tests used the actual migration and runtime
+logins. The disposable container was removed after the run.
+
+| Check | Result |
+| --- | --- |
+| `uv run --locked --no-sync pytest -q tests/unit` | 211 passed |
+| `uv run --locked --no-sync pytest -q tests/integration/test_identity.py` | 12 passed |
+| `uv run --locked --no-sync pytest -q -m integration` | 88 passed, 255 deselected |
+| `uv run --locked --no-sync pytest -q` | 343 passed |
+
+There were zero failures and zero skips. The full suite includes `/health` and
+connector regression checks. Existing LangSmith deprecation warnings remain.
+No eval needed because this issue does not change LLM behavior.
