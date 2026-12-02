@@ -73,6 +73,22 @@ class PostgresConnector:
         )
 
     @contextmanager
+    def claim_transaction(self) -> Iterator[Connection]:
+        """Yield an unscoped transaction for the ingestion-only claim routine.
+
+        Raises ValueError for other roles. Statement and pool waits remain bounded;
+        transaction-local scope established by the routine clears on exit.
+        """
+        if self.role != DatabaseRole.INGESTION:
+            raise ValueError("Job claims require the ingestion database role")
+        with self.pool.connection() as conn, conn.transaction():
+            conn.execute("SET LOCAL statement_timeout = '5s'")
+            conn.execute("SELECT set_config('app.tenant_id','',true), "
+                         "set_config('app.principal_id','',true), "
+                         "set_config('app.lease_token','',true)")
+            yield conn
+
+    @contextmanager
     def transaction(self, tenant_id: UUID, principal_id: UUID) -> Iterator[Connection]:
         """Yield a scoped connection, resetting identity on commit or rollback.
 

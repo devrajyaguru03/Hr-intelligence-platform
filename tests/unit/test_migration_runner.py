@@ -70,6 +70,7 @@ def test_repository_revisions_are_loadable_and_contiguous() -> None:
         (3, "0003_identity.sql"),
         (4, "0004_readiness.sql"),
         (5, "0005_document_operations.sql"),
+        (6, "0006_job_leasing.sql"),
     ]
 
 
