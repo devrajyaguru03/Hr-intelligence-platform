@@ -239,6 +239,9 @@ docs/AGENTS.md               Local coding agent instructions
 See [readiness, safe errors and audit outcomes](readiness-and-errors.md) for
 health probes, correlation IDs, secure request logging and deployment checks.
 
+See [bounded PDF extraction and chunking](pdf-extraction.md) for parser limits,
+page coverage, offline Google tokenizer setup and ingestion integration.
+
 [GitHub repository](https://github.com/devrajyaguru03/company-intelligence-platform) · [Company Intelligence Platform on Linear](https://linear.app/dev-rajyaguru/project/company-intelligence-platform-a21d4df33fa0)
 
 The delivery sequence covers the data foundation, PDF ingestion, two-agent question workflow and production release with evaluation gates.

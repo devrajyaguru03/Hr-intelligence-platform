@@ -18,6 +18,7 @@ dependencies = [
     "PyJWT[crypto]==2.15.1",
     "python-multipart==0.0.34",
     "uvicorn==0.55.0",
+    "sentencepiece==0.2.3",
 ]
 
 [build-system]
