@@ -4,10 +4,27 @@ from typing import Protocol
 from uuid import UUID
 
 from ..domain.evidence import DocumentEvidence, PageRef, ReportEvidence
+from ..domain.audit import AuditEvent
 from ..domain.identity import Membership, SecurityEvent, TrustedScope, VerifiedIdentity
 from ..domain.indexing import FailureReason, IndexedChunk, IndexingProfile, Lease, Submission
 from ..domain.metrics import MetricDefinition, ReportSpec
 from ..domain.questions import Route
+
+
+class ReadinessProbe(Protocol):
+    """Check whether the process can safely serve database-backed operations."""
+
+    def check(self) -> None:
+        """Return when ready; raise ProviderUnavailable if any requirement fails."""
+        ...
+
+
+class AuditWriter(Protocol):
+    """Append content-free outcomes under a verified tenant and principal."""
+
+    def append(self, scope: TrustedScope, event: AuditEvent) -> None:
+        """Persist one event or raise ProviderUnavailable; never discard silently."""
+        ...
 
 
 class IdentityVerifier(Protocol):
