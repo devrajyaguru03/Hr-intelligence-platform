@@ -10,6 +10,7 @@ from ..domain.indexing import FailureReason, IndexedChunk, IndexingProfile, JobS
 from ..domain.metrics import MetricDefinition, ReportSpec
 from ..domain.questions import Route
 from ..domain.extraction import ExtractionResult
+from ..domain.ingestion import IngestionSource
 
 
 class PdfExtractor(Protocol):
@@ -138,6 +139,22 @@ class JobStore(Protocol):
 
     def fail(self, lease: Lease, reason: FailureReason, *, retryable: bool) -> None:
         """Record an allowlisted failure code under the active lease."""
+        ...
+
+
+class IngestionStore(Protocol):
+    """Read source/cache and persist extraction coverage under a live lease."""
+
+    def source(self, lease: Lease) -> IngestionSource:
+        """Return authorized source/profile or raise LeaseLost/ProviderUnavailable."""
+        ...
+
+    def cached(self, lease: Lease, hashes: tuple[str, ...]) -> dict[str, tuple[float, ...]]:
+        """Read at most 128 exact UTF-8 SHA-256 keys in the leased tenant/profile."""
+        ...
+
+    def coverage(self, lease: Lease, result: ExtractionResult) -> None:
+        """Persist actual page coverage, including failed or partial extraction."""
         ...
 
 

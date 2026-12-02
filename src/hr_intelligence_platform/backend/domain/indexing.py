@@ -42,8 +42,19 @@ class IndexedChunk(Contract):
 
     page: PositiveInt
     ordinal: NonNegativeInt
-    text: Text
-    embedding: Annotated[tuple[FiniteFloat, ...], Field(min_length=1)]
+    text: Annotated[str, Field(min_length=1, max_length=8192, repr=False)]
+    embedding: Annotated[tuple[FiniteFloat, ...], Field(min_length=1, repr=False)]
+
+    @model_validator(mode="after")
+    def validate_text(self) -> Self:
+        """Preserve source whitespace while rejecting blank or invalid Unicode text."""
+        if not self.text.strip():
+            raise ValueError("Chunk text must be nonblank")
+        try:
+            self.text.encode("utf-8")
+        except UnicodeError:
+            raise ValueError("Invalid chunk text") from None
+        return self
 
 
 class JobStatus(Submission):
