@@ -10,7 +10,7 @@ import pytest
 
 from test_authorization import authorized, login, ROLES
 from hr_intelligence_platform.backend.adapters.audit import PostgresAuditWriter
-from hr_intelligence_platform.backend.adapters.readiness import PostgresReadiness
+from hr_intelligence_platform.backend.adapters.readiness import PostgresReadiness, REQUIRED_SCHEMA_REVISION
 from hr_intelligence_platform.backend.domain.audit import AuditEvent
 from hr_intelligence_platform.backend.domain.errors import ProviderUnavailable
 from hr_intelligence_platform.backend.domain.identity import TrustedScope
@@ -25,8 +25,8 @@ def test_each_runtime_login_can_probe_but_not_read_ledger(authorized, role):
     with login(role) as connector:
         PostgresReadiness((connector,)).check()
         with connector.pool.connection() as conn:
-            assert conn.execute("SELECT app.schema_is_current(5)").fetchone() == (True,)
-            assert conn.execute("SELECT app.schema_is_current(4)").fetchone() == (False,)
+            assert conn.execute("SELECT app.schema_is_current(%s)", (REQUIRED_SCHEMA_REVISION,)).fetchone() == (True,)
+            assert conn.execute("SELECT app.schema_is_current(%s)", (REQUIRED_SCHEMA_REVISION - 1,)).fetchone() == (False,)
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute("SELECT * FROM migration_control.schema_revisions")
             if role != "hr_reporting":
@@ -42,10 +42,10 @@ def test_http_readiness_checks_live_database_and_keeps_liveness(authorized, fail
     with TestClient(create_app(lambda *_: dependencies)) as client:
         assert client.get("/ready").status_code == 200
         if failure == "stale":
-            admin.execute("DELETE FROM migration_control.schema_revisions WHERE revision=5")
+            admin.execute("DELETE FROM migration_control.schema_revisions WHERE revision=%s", (REQUIRED_SCHEMA_REVISION,))
         elif failure == "newer":
             admin.execute("INSERT INTO migration_control.schema_revisions (revision,name,checksum) "
-                          "VALUES (6,'0006_synthetic.sql',%s)", ("0" * 64,))
+                          "VALUES (%s,'synthetic_future.sql',%s)", (REQUIRED_SCHEMA_REVISION + 1, "0" * 64))
         elif failure == "missing_function":
             admin.execute("DROP FUNCTION app.schema_is_current(integer)")
         elif failure == "missing_vector":

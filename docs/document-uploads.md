@@ -7,7 +7,7 @@ upload is durable and queued, not that the PDF has been validated or indexed.
 
 ## Enable the endpoints
 
-1. Follow [database provisioning](database-authorization.md) and apply all five
+1. Follow [database provisioning](database-authorization.md) and apply all six
    [migrations](migrations.md) using the separate non-superuser, non-bypass
    `hr_migrator` identity. Runtime code must use `APP_DATABASE_URL` with `hr_app`.
    The new migration rejects administrator or RLS-bypass execution, so its routines
@@ -25,7 +25,7 @@ upload is durable and queued, not that the PDF has been validated or indexed.
    the planned page-preserving 600-token/80-overlap chunker. No model credentials
    or provider call are needed to submit uploads. Keep the future worker on this
    exact profile; changes create a different indexing generation.
-5. Start the existing Uvicorn entry point. `/ready` requires schema revision 5;
+5. Start the existing Uvicorn entry point. `/ready` requires schema revision 6;
    `/health` remains process liveness. Without document configuration the routes
    fail closed rather than use an administrative login.
 
@@ -118,3 +118,7 @@ streaming limits, malicious multipart fields, authentication, cross-tenant and
 revoked access, concurrent deduplication, profile scoping, audit rollback, soft
 delete visibility and safe errors. No eval needed because these operations do
 not change LLM behavior.
+
+Job leasing and fenced worker operations are now available in revision 0006; see
+[job leasing and recovery](job-leasing.md). PDF extraction and the ingestion graph
+remain the next slice.

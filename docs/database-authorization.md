@@ -60,7 +60,7 @@ does not revoke legitimate DBA access.
 | Login / DSN | Current permissions |
 | --- | --- |
 | `hr_app` / `APP_DATABASE_URL` | Read authorized live document metadata, version metadata without PDF bytes, job status and referenced profiles; append scoped audit events. |
-| `hr_ingest` / `INGEST_DATABASE_URL` | Read live documents with a current **write** ACL, their source PDFs, profiles, jobs and staged chunks/cache; append scoped audit events. |
+| `hr_ingest` / `INGEST_DATABASE_URL` | Claim jobs through the restricted routine; read only the current lease’s live document, source PDF, profile, job and staged chunks/cache with a current **write** ACL; append scoped audit events. |
 | `hr_retrieval` / `RETRIEVAL_DATABASE_URL` | Read authorized live documents, active-version chunks, their cache entries and profiles; append scoped audit events. No PDF bytes. |
 | `hr_reporting` / `REPORTING_DATABASE_URL` | Schema usage and scoped audit INSERT only. No document data, source tables, or views until explicitly approved. |
 | `hr_migrator` / `MIGRATION_DATABASE_URL` | Deployment DDL and object ownership; never a runtime identity. |
@@ -91,8 +91,8 @@ remain private by default.
 
 Direct writes to documents, ACLs, versions, jobs, chunks and embeddings remain
 denied. Upload/ACL bootstrap and soft deletion now use the reviewed transactional
-operations in revision 0005. Fenced worker writes, claim/reclaim and publication
-will use separate reviewed operations when their slices ship.
+operations in revision 0005. Revision 0006 adds fenced worker writes, claim/reclaim and publication through
+restricted routines; see [job leasing and recovery](job-leasing.md).
 This prevents self-granting access, fabricating a lease or activating staged data.
 Audit records can only be appended within the current tenant and pseudonymous
 principal; runtime logins cannot read, update, delete or truncate the ledger.

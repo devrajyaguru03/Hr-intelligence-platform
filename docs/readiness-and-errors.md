@@ -4,14 +4,14 @@
 It does not access PostgreSQL. Use it for process liveness.
 
 `GET /ready` returns `200 {"status":"ready"}` only when all database pools opened
-for the process can execute a read-only probe, migration revision **5** is current,
+for the process can execute a read-only probe, migration revision **6** is current,
 and pgvector is installed in `public`. Use it before directing database-backed
 traffic to the API. These endpoints expose no HR data and need no user token.
 
 ## Configuration and deployment
 
 Provision the roles as described in [database authorization](database-authorization.md),
-then apply all five migrations using the separate migration login. Revision 0004
+then apply all six migrations using the separate migration login. Revision 0004
 adds `app.schema_is_current(integer)`. It is a narrowly granted `SECURITY DEFINER`
 function: it reads only migration metadata using the deployment owner's permissions
 and returns a boolean. All object names are qualified, its search path is fixed to

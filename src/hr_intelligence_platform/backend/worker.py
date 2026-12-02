@@ -7,6 +7,7 @@ from os import environ
 
 from .adapters.model_config import model_config_from_environment
 from .adapters.model_resources import open_model_resources
+from .adapters.jobs import PostgresJobStore
 from .adapters.postgres import DatabaseRole, PostgresConnector
 from .adapters.resources import open_connector
 from .application.ports import Embedder, JobStore
@@ -18,6 +19,14 @@ class WorkerDependencies:
 
     jobs: JobStore
     embedder: Embedder
+
+
+def postgres_worker_dependencies(connector: PostgresConnector, embedder: Embedder) -> WorkerDependencies:
+    """Compose the fenced job store and supplied embedder for an ingestion launcher.
+
+    Raises ValueError if the connector does not use the ingestion role.
+    """
+    return WorkerDependencies(jobs=PostgresJobStore(connector), embedder=embedder)
 
 
 @contextmanager

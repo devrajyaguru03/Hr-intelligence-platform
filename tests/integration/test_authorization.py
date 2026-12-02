@@ -85,7 +85,7 @@ def authorized(database: DatabaseFixture, monkeypatch: pytest.MonkeyPatch) -> Au
     migration_dsn = private_dsn("MIGRATION_ROLE_TEST_DATABASE_URL", dbname)
     with psycopg.connect(migration_dsn, autocommit=True, connect_timeout=5) as deploy:
         assert deploy.execute("SELECT current_user").fetchone() == ("hr_migrator",)
-        assert apply_migrations(deploy, ROOT / "migrations") == (1, 2, 3, 4, 5)
+        assert apply_migrations(deploy, ROOT / "migrations") == (1, 2, 3, 4, 5, 6)
         # A reporting fixture defines a view boundary, not production HR semantics.
         deploy.execute("CREATE TABLE reporting.synthetic_source "
                        "(tenant_id uuid, principal_id uuid, amount integer)")
@@ -136,7 +136,7 @@ def test_actual_logins_are_scoped_and_revocation_is_immediate(
             if role == "hr_reporting":
                 assert conn.execute("SELECT total FROM reporting.synthetic_approved").fetchone() == (7,)
             else:
-                expected = 1 if role == "hr_ingest" else 3
+                expected = 0 if role == "hr_ingest" else 3
                 assert conn.execute("SELECT count(*) FROM app.documents").fetchone() == (expected,)
                 if role == "hr_retrieval":
                     assert conn.execute("SELECT count(*) FROM search.chunks").fetchone() == (2,)
@@ -284,6 +284,8 @@ def test_helpers_future_objects_and_ownership_remain_private(
     assert set(admin.execute("SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
                              "WHERE n.nspname='app' AND p.prosecdef").fetchall()) == {
         ("schema_is_current",), ("submit_pdf",), ("soft_delete_document",), ("indexed_chunk_count",),
+        ("lease_allows",), ("lock_lease",), ("claim_job",), ("renew_job",),
+        ("stage_job",), ("publish_job",), ("fail_job",),
     }
     assert admin.execute(
         "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace, "
