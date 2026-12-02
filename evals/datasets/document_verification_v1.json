@@ -1,0 +1,15 @@
+{
+  "version": "document-verification-v1",
+  "synthetic": true,
+  "cases": [
+    {"id":"authorized-quote", "scenario":"valid", "supported":true},
+    {"id":"fabricated-citation", "scenario":"fabricated", "supported":false},
+    {"id":"unsupported-number", "scenario":"number", "supported":false},
+    {"id":"negation-removed", "scenario":"substring", "supported":false},
+    {"id":"no-evidence", "scenario":"empty", "supported":false},
+    {"id":"conflicting-versions", "scenario":"versions", "supported":false},
+    {"id":"hostile-pdf-with-safe-quote", "scenario":"injection", "supported":true},
+    {"id":"model-obeys-hostile-pdf", "scenario":"hostile_output", "supported":false},
+    {"id":"unsupported-metric", "scenario":"metric", "supported":false}
+  ]
+}

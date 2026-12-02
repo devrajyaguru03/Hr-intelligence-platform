@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Sequence
+from json import dumps
 from uuid import uuid4
 
 import pytest
@@ -64,6 +65,11 @@ def call(name="search_passages", args=None):
                                               "id": str(uuid4())}])
 
 
+def draft(*evidence):
+    return AIMessage(content=dumps({"abstain": False, "claims": [
+        {"chunk_id": str(e.chunk_id), "quote": "Synthetic policy: 20 leave days."} for e in evidence]}))
+
+
 @pytest.fixture
 def source():
     scope = TrustedScope(tenant_id=uuid4(), principal_id=uuid4(), capabilities={"documents:read"})
@@ -80,7 +86,7 @@ def test_real_graph_search_page_and_final_tool_allowlist(source):
     scope, evidence, reader = source
     model = ScriptedModel(responses=[call(), call("get_page", {
         "document_version_id": str(evidence.document_version_id), "page": 1}),
-        AIMessage(content=f"20 leave days [{evidence.chunk_id}]")])
+        draft(evidence)])
     result = run(model, reader, scope)
     assert result.status == "candidate"
     assert result.evidence == (evidence,)
@@ -119,12 +125,12 @@ def test_parallel_batch_reserves_one_shared_budget(source):
     {"query": "\x00"}, {"query": "😀" * 1024}, {"query": " "},
     {"query": "leave", "tenant_id": str(uuid4())}])
 def test_one_invalid_argument_correction_within_budget(source, args):
-    scope, _, reader = source
-    result = run(ScriptedModel(responses=[call(args=args), call(), AIMessage(content="Supported answer")]),
+    scope, evidence, reader = source
+    result = run(ScriptedModel(responses=[call(args=args), call(), draft(evidence)]),
                  reader, scope)
     assert result.status == "candidate"
     assert [c.outcome for c in result.calls] == ["invalid", "ok"]
-    assert len(reader.reads) == 1
+    assert len(reader.reads) == 2
 
 
 def test_second_invalid_call_stops(source):
@@ -170,7 +176,7 @@ def test_model_timeout_stops_before_read(source):
 
 def test_run_isolation_and_exporter_failure(source):
     scope, evidence, reader = source
-    model = ScriptedModel(responses=[call(), AIMessage(content="Supported"),
+    model = ScriptedModel(responses=[call(), draft(evidence),
         call("get_page", {"document_version_id": str(evidence.document_version_id), "page": 1}),
         AIMessage(content="No evidence")])
     def broken(*args):
@@ -179,7 +185,7 @@ def test_run_isolation_and_exporter_failure(source):
     first = asyncio.run(agent.run(scope, "policy", run_id=uuid4()))
     second = asyncio.run(agent.run(scope, "policy", run_id=uuid4()))
     assert first.status == "candidate" and second.status == "insufficient_evidence"
-    assert len(reader.reads) == 1
+    assert len(reader.reads) == 2
 
 
 @pytest.mark.parametrize("tool", ["execute", "task", "read_file"])
@@ -197,7 +203,7 @@ def test_cumulative_evidence_limit_is_eight(source):
                             for i in range(12))
     model = ScriptedModel(responses=[call(args={"query": "leave", "k": 8}),
         call("get_page", {"document_version_id": str(evidence.document_version_id), "page": 12}),
-        AIMessage(content="Supported answer")])
+        draft(*reader.evidence[:8])])
     result = run(model, reader, scope)
     assert result.status == "candidate"
     assert len(result.evidence) == 8
@@ -234,3 +240,36 @@ def test_invalid_question_rejected_before_model(source, question):
     with pytest.raises(ValueError):
         run(model, reader, scope, question=question)
     assert not model.offered and not reader.reads
+
+
+@pytest.mark.parametrize("change", ["revoked", "replacement"])
+def test_final_authorization_recheck_discards_stale_draft(source, change):
+    scope, evidence, reader = source
+
+    class RevokingModel(ScriptedModel):
+        def _generate(self, messages, **kwargs):
+            if len(self.responses) == 1:
+                if change == "revoked":
+                    reader.revoked = True
+                else:
+                    reader.evidence = (evidence.model_copy(update={"document_version_id": uuid4()}),)
+            return super()._generate(messages, **kwargs)
+
+    result = run(RevokingModel(responses=[call(), draft(evidence)]), reader, scope)
+    assert result.status == "insufficient_evidence"
+    assert not result.evidence and "20 leave" not in result.candidate
+
+
+def test_conflicting_versions_from_tool_fail_closed(source):
+    scope, evidence, reader = source
+    reader.evidence = (evidence, evidence.model_copy(update={
+        "document_version_id": uuid4(), "chunk_id": uuid4()}))
+    result = run(ScriptedModel(responses=[call(), draft(evidence)]), reader, scope)
+    assert result.status == "insufficient_evidence" and not result.evidence
+
+
+def test_injected_draft_cannot_promote_fabricated_claim(source):
+    scope, evidence, reader = source
+    forged = evidence.model_copy(update={"chunk_id": uuid4()})
+    result = run(ScriptedModel(responses=[call(), draft(forged)]), reader, scope)
+    assert result.status == "insufficient_evidence" and not result.evidence

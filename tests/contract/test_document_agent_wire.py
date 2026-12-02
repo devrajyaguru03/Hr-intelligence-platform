@@ -1,7 +1,7 @@
 """Exercise native Gemini function calls through the real SDK without network I/O."""
 
 import asyncio
-from json import loads
+from json import dumps, loads
 from uuid import uuid4
 
 import httpx
@@ -29,7 +29,7 @@ def test_gemini_tool_schema_timeout_and_graph_round_trip():
             parts = [{"functionCall": {"name": "search_passages", "args": {"query": "annual leave", "k": 5}}}]
         else:
             assert "functionResponse" in str(body["contents"])
-            parts = [{"text": f"20 days of annual leave [{data.evidence.chunk_id}]"}]
+            parts = [{"text": dumps({"abstain": False, "claims": [{"chunk_id": str(data.evidence.chunk_id), "quote": data.evidence.excerpt}]})}]
         return httpx.Response(200, json={"candidates": [{"finishReason": "STOP",
             "content": {"role": "model", "parts": parts}}]})
 

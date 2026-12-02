@@ -25,7 +25,7 @@ from deepeval.test_case import LLMTestCase, SingleTurnParams, ToolCall
 
 from evals.document_agent import SyntheticPassages, assert_safety, case_scope, execute_case, load_goldens
 from evals.evaluators.google_judge import GoogleJudge
-from evals.langsmith_document_agent import example_id, validate_cloud_goldens
+from evals.langsmith_document_agent import evaluation_project, validated_cloud_examples
 from hr_intelligence_platform.backend.adapters.document_telemetry import open_langsmith, post_document_trace
 from hr_intelligence_platform.backend.adapters.model_config import ModelConfig
 from hr_intelligence_platform.backend.adapters.model_resources import open_document_model, open_google_chat
@@ -74,25 +74,25 @@ def test_agent_enforcement_and_tool_use(case):
 
 @pytest.fixture(scope="module")
 def live_experiment():
-    """Require opt-in and cloud dataset; create one LangSmith experiment per approved run."""
+    """Require opt-in/manual goldens; group evaluation runs inside one tracing project."""
     if environ.get("HR_RUN_AGENT_EVALS") != "1":
         pytest.skip("Paid synthetic agent/judge evaluation requires opt-in")
     with open_langsmith(environ) as client:
-        dataset_id = validate_cloud_goldens(client, DATA)
-        project = "document-agent-eval-" + uuid4().hex[:12]
-        client.create_project(project, reference_dataset_id=dataset_id,
-            metadata={"synthetic": True, "dataset_version": DATA.version,
-                      "model_id": ModelConfig().google_chat, "prompt_revision": PROMPT_REVISION,
-                      "deepagents_version": version("deepagents"), "deepeval_version": version("deepeval"),
-                      "lock_sha256": sha256((Path(__file__).parents[1] / "uv.lock").read_bytes()).hexdigest()})
-        yield client, project
+        _, examples = validated_cloud_examples(client, DATA)
+        project = evaluation_project(client, environ.get("LANGSMITH_PROJECT", "hr-document-agent"))
+        evaluation_run_id = uuid4()
+        metadata = {"synthetic": True, "dataset_version": DATA.version,
+                    "model_id": ModelConfig().google_chat, "prompt_revision": PROMPT_REVISION,
+                    "deepagents_version": version("deepagents"), "deepeval_version": version("deepeval"),
+                    "lock_sha256": sha256((Path(__file__).parents[1] / "uv.lock").read_bytes()).hexdigest()}
+        yield client, project, evaluation_run_id, examples, metadata
 
 
 @pytest.mark.parametrize("case", [c for c in DATA.cases if c.live], ids=lambda c: c.id)
 @pytest.mark.parametrize("repeat", range(3))
 def test_live_agent_quality(case, repeat, live_experiment):
     """Score real Gemini tool choices/arguments and supported answers on synthetic goldens."""
-    client, project = live_experiment
+    client, project, evaluation_run_id, examples, metadata = live_experiment
     config = ModelConfig(max_attempts=1)
     started = monotonic()
     async def invoke():
@@ -100,7 +100,9 @@ def test_live_agent_quality(case, repeat, live_experiment):
             return await DocumentAgent(model, SyntheticPassages(DATA, case)).run(
                 case_scope(DATA, case), case.question, run_id=uuid4())
     result = asyncio.run(invoke())
-    post_document_trace(client, result, monotonic() - started, project=project, example_id=example_id(case))
+    post_document_trace(client, result, monotonic() - started, project=project,
+                        example_id=examples[case.id], evaluation_run_id=evaluation_run_id)
+    client.create_feedback(result.run_id, key="evaluation_configuration", value=metadata, stop_after_attempt=1)
     passed = False
     metrics = []
     try:

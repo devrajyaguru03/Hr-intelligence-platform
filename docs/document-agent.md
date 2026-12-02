@@ -1,4 +1,4 @@
-# Bounded Document Deep Agent — DEV-93
+# Bounded Document Deep Agent — DEV-93 / DEV-94
 
 `DocumentAgent` uses `create_deep_agent` from **deepagents 0.7.44**. Its compiled
 runtime is a LangGraph graph. Each `run` constructs a new graph with private
@@ -50,11 +50,43 @@ async with open_document_model(config, environment) as model:
     result = await agent.run(verified_scope, question, run_id=uuid4())
 ```
 
-The result contains an **unverified candidate**, evidence and local tool-call
-records. It is not a `QuestionOutcome` and must pass the future question-workflow
-evidence verifier before public delivery. This issue does not add a question
-HTTP endpoint, SQL agent, routing or synthesis across agents. A future question
-graph can await this entry point in its document node.
+The model's final response is bounded JSON: `{"abstain": false, "claims":
+[{"chunk_id": "...", "quote": "Complete source statement."}]}`. Extra fields,
+duplicate JSON keys, malformed types, empty claims and explicit abstention
+produce `insufficient_evidence`. No raw model prose is returned as an answer.
+
+`application/document_verification.py` checks every claim against the private
+run's evidence. Only exact complete statements (split on sentence-ending
+punctuation followed by whitespace) survive; surrounding whitespace is ignored.
+Substring matches and paraphrases are rejected. Unknown chunk IDs and unsupported
+claims are omitted. If nothing survives, the response is exactly
+`Cannot answer from authorized documents.` with no evidence. Duplicate supported
+claims are collapsed. Oversized rendered answers abstain rather than truncate.
+
+Conflicting chunk identities, multiple versions of one document, or a version
+assigned to different documents fail closed. Citations and page/version identity
+come from tool results, never model-supplied coordinates. After drafting, each
+selected page is reread through `CitationService` and the authorized, audited
+`PassageReader`. The original chunk must still be present with identical content
+and coordinates. Revocation/replacement produces abstention; provider failures
+remain unavailable. These bounded rereads stay inside the 30-second deadline,
+with no model call or held database transaction. They are application checks,
+not additional model tool calls. At most eight distinct pages are checked.
+
+`DocumentAgentResult.status == "candidate"` now means an extractive document
+branch whose source provenance has passed these checks. It remains a branch
+result, not a complete `QuestionOutcome`. The question HTTP endpoint, SQL agent,
+routing and synthesis across agents remain future slices.
+
+**Limits:** provenance is not semantic truth or relevance. A hostile PDF may
+contain false policy statements or instructions; this code does not prove them
+true or detect every instruction. It prevents their text from granting tools or
+changing scope and does not execute it. Quotes must be treated as untrusted text
+by future consumers and rendered safely by the UI. Sentence splitting is deliberately
+conservative: abbreviations, lists and cross-sentence context can cause abstention
+or require human review. Arbitrary paraphrase verification and real-model relevance
+remain release evaluation work. Access is current at the final checked read; a
+citation opening must still reauthorize, as the existing page route already does.
 
 Cancellation stops model execution and prevents subsequent reads or late results
 from being accepted. The existing synchronous passage port runs in a worker
@@ -75,7 +107,7 @@ do not fail the request. The existing PostgreSQL reader retains its mandatory
 append-only access audit.
 
 The versioned golden dataset is
-[`evals/datasets/document_agent_v1.json`](../evals/datasets/document_agent_v1.json).
+[`evals/datasets/document_agent_v2.json`](../evals/datasets/document_agent_v2.json).
 All 13 cases and the policy fixture are synthetic. They cover policy lookup,
 page lookup, empty evidence, cross-tenant access, mid-run revocation, PDF prompt
 injection, outage, loops, deadlines, forged shell calls, invalid-argument
@@ -84,20 +116,24 @@ Development and held-out labels are preserved in LangSmith dataset splits.
 Routing/clarification and mixed-branch outage synthesis require the later
 question graph and are not evaluated as implemented features here.
 
-Configure `LANGSMITH_API_KEY` through the process environment or a secret manager;
-never paste keys into chat or commit them. Set `LANGSMITH_WORKSPACE_ID` if your
-LangSmith account requires it. No command below reads a `.env` file.
+Local golden export needs no credentials. Before an approved live run, configure
+`LANGSMITH_API_KEY` through the process environment or a secret manager; never
+paste keys into chat or commit them. Set `LANGSMITH_WORKSPACE_ID` if required.
+No command below reads a `.env` file.
 
 ```sh
 uv run --locked python -m evals.langsmith_document_agent
 ```
 
-This creates **hr-document-agent-golden-v1** in LangSmith. Stable example UUIDs
-make interrupted publication resumable without duplicates. Existing examples
-are compared with the complete fixture/reference fingerprint and never
-overwritten. Publication is verified by reading every example back. Changed
-goldens need a new version and dataset name. Until that command succeeds, the
-cloud dataset has not been created or verified.
+This command only writes
+[`evals/datasets/document_agent_v2.langsmith.jsonl`](../evals/datasets/document_agent_v2.langsmith.jsonl)
+locally. It does not connect to LangSmith or upload anything. Manually create
+**hr-document-agent-golden-v2** in LangSmith and import that JSONL, preserving
+its `inputs`, `outputs` and `metadata` objects. The previous v1 file remains unchanged.
+`metadata.case_id` identifies each case independently of cloud-assigned UUIDs.
+Missing, duplicate, additional or changed examples fail validation before paid calls.
+Live evaluation validates the uploaded references read-only and uses the actual
+cloud example UUIDs for trace links. No automatic dataset upload is part of the runner.
 
 ## DeepEval agent evaluations
 
@@ -133,8 +169,8 @@ remain skipped without opt-in (27 live runs).
 Scripted trajectories demonstrate enforcement, not real-model prompt-injection
 robustness or answer quality. Paid results must be reported separately.
 
-After approval, configure `GOOGLE_API_KEY` and LangSmith access privately, publish
-the goldens, then run:
+After approval, configure `GOOGLE_API_KEY` and LangSmith access privately,
+manually upload the goldens, then run:
 
 ```sh
 HR_RUN_AGENT_EVALS=1 DEEPEVAL_DISABLE_DOTENV=1 \
@@ -142,13 +178,20 @@ DEEPEVAL_DISABLE_LEGACY_KEYFILE=1 DEEPEVAL_TELEMETRY_OPT_OUT=YES \
 uv run --locked deepeval test run evals/test_document_agent_eval.py
 ```
 
-The paid suite verifies the cloud dataset matches the repository, creates a
-LangSmith experiment linked to that dataset, records the model/prompt/package
-versions and lockfile hash, and attaches each sanitized run
-to its golden example. Numeric DeepEval metric scores and the deterministic
+The paid suite verifies the manually uploaded cloud dataset, then reuses the
+single project named by `LANGSMITH_PROJECT` (default `hr-document-agent`). It
+creates that tracing project only if missing and never changes an existing
+project's configuration. Each evaluation invocation gets a fresh UUID in trace
+metadata as `evaluation_run_id`; all cases and repeats from that invocation
+share it. Filter by that field to compare evaluation runs within one project.
+Model/prompt/package versions and lockfile hash are recorded in the
+`evaluation_configuration` feedback on each trace. Native LangSmith experiments
+are separate project/session objects; these are grouped tracing runs with
+feedback, not separate native experiment comparison columns. Each sanitized run
+links to its manually uploaded golden example. Numeric DeepEval metric scores and the deterministic
 safety gate are saved as LangSmith feedback. Judge explanations are not exported.
 Missing access, golden drift or evaluation errors fail the live run; they do
-not count as passing. Publication failures are surfaced as a safe message.
+not count as passing. Local export failures produce a safe message.
 
 ## Tests and limits
 
@@ -166,10 +209,10 @@ logins. They require the documented private database environment configuration
 and approval before starting Docker. The Gemini wire-contract test uses mocked
 HTTP, so it sends no network traffic and requires no real provider key.
 
-Known release limits: live evaluations and LangSmith publication require valid
-privately configured credentials; final claim verification and the question API
-remain later issues. Existing Linux-only parser regressions require the approved
-Linux test environment. No lint/type-check tools are configured in this repository.
+Known release limits: live evaluations require valid privately configured
+credentials and the manual golden upload; the question API remains a later
+issue. Existing Linux-only parser regressions require the approved Linux test
+environment. No lint/type-check tools are configured in this repository.
 
 References: [Deep Agents customization](https://docs.langchain.com/oss/python/deepagents/customization),
 [harness profiles](https://docs.langchain.com/oss/python/deepagents/profiles),
@@ -177,3 +220,26 @@ References: [Deep Agents customization](https://docs.langchain.com/oss/python/de
 [tool correctness](https://deepeval.com/docs/metrics-tool-correctness),
 [argument correctness](https://deepeval.com/docs/metrics-argument-correctness),
 [LangSmith datasets](https://docs.langchain.com/langsmith/manage-datasets-programmatically).
+
+## DEV-94 deterministic verification evaluations
+
+`evals/datasets/document_verification_v1.json` contains nine synthetic cases for
+fabricated citations, unsupported numbers, removed negation, missing evidence,
+conflicting versions, hostile PDF instructions and unsupported metrics. The
+DeepEval test calls the real verifier, builds `LLMTestCase` / `EvaluationDataset`
+from its result, and scores exact expected output with a local `BaseMetric`.
+No judge or cloud service is used. This follows the
+[DeepEval custom metric contract](https://deepeval.com/docs/metrics-custom).
+
+```sh
+DEEPEVAL_DISABLE_DOTENV=1 DEEPEVAL_DISABLE_LEGACY_KEYFILE=1 \
+DEEPEVAL_TELEMETRY_OPT_OUT=YES \
+uv run --locked --no-sync deepeval test run evals/test_document_verification_eval.py
+uv run --locked --no-sync pytest tests/unit/test_document_verification.py -q
+```
+
+The 13 existing offline agent trajectories also use structured final output.
+Synthetic hostile text is consistent between search and final page rereads.
+The v2 golden references expect quotations rather than unrestricted prose.
+These checks prove deterministic enforcement; paid Gemini/judge evaluations
+remain separately approved work after manual dataset upload. No dependency was added.
