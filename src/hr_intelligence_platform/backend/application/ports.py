@@ -6,7 +6,7 @@ from uuid import UUID
 from ..domain.evidence import DocumentEvidence, PageRef, ReportEvidence
 from ..domain.audit import AuditEvent
 from ..domain.identity import Membership, SecurityEvent, TrustedScope, VerifiedIdentity
-from ..domain.indexing import FailureReason, IndexedChunk, IndexingProfile, Lease, Submission
+from ..domain.indexing import FailureReason, IndexedChunk, IndexingProfile, JobStatus, Lease, Submission
 from ..domain.metrics import MetricDefinition, ReportSpec
 from ..domain.questions import Route
 
@@ -79,8 +79,24 @@ class DocumentWriter(Protocol):
     """Submit document content and queue its version atomically."""
 
     def submit(self, scope: TrustedScope, document_id: UUID | None, pdf: bytes,
-               profile: IndexingProfile) -> Submission:
-        """Return new or deduplicated IDs, rejecting inaccessible revision targets."""
+               profile: IndexingProfile, *, correlation_id: UUID) -> Submission:
+        """Atomically persist content/job/audit; return IDs or raise InaccessibleObject/ProviderUnavailable."""
+        ...
+
+
+class DocumentStatusReader(Protocol):
+    """Read progress and audit access under current authorization."""
+
+    def status(self, scope: TrustedScope, job_id: UUID, *, correlation_id: UUID) -> JobStatus:
+        """Return progress with an audit event, or raise InaccessibleObject/ProviderUnavailable."""
+        ...
+
+
+class DocumentDeleter(Protocol):
+    """Remove document visibility without deleting immutable source data."""
+
+    def delete(self, scope: TrustedScope, document_id: UUID, *, correlation_id: UUID) -> None:
+        """Atomically soft-delete and audit, or raise InaccessibleObject/ProviderUnavailable."""
         ...
 
 

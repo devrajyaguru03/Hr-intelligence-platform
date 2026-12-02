@@ -69,6 +69,7 @@ def test_repository_revisions_are_loadable_and_contiguous() -> None:
         (1, "0001_initial_schema.sql"), (2, "0002_authorization.sql"),
         (3, "0003_identity.sql"),
         (4, "0004_readiness.sql"),
+        (5, "0005_document_operations.sql"),
     ]
 
 

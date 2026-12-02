@@ -148,7 +148,8 @@ subsequent data-foundation work.
 deployment-only runner, revision checks, isolated database tests and recovery.
 [Database authorization setup](database-authorization.md) covers DBA provisioning,
 scoped grants, row policies and actual-login tests. Writes outside the audit ledger
-remain denied until their transactional application operations ship.
+remain denied to direct runtime SQL. [PDF upload and status APIs](document-uploads.md)
+provide narrowly permitted transactional submission and soft deletion (DEV-86).
 
 Install and start [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/), which includes Docker Compose. Run these commands from the repository root.
 

@@ -28,7 +28,11 @@ REVISIONS = tuple(m.revision for m in load_migrations(MIGRATIONS))
 def installed(database):
     """Apply the actual repository migration before testing schema behavior."""
     conn, dsn = database
-    assert apply_migrations(conn, MIGRATIONS) == REVISIONS
+    conn.execute("SET ROLE hr_migrator")
+    try:
+        assert apply_migrations(conn, MIGRATIONS) == REVISIONS
+    finally:
+        conn.execute("RESET ROLE")
     return conn, dsn
 
 
@@ -71,6 +75,7 @@ def test_concurrent_initial_install(database) -> None:
     with ThreadPoolExecutor(max_workers=2) as pool:
         def run():
             with psycopg.connect(dsn, autocommit=True) as conn:
+                conn.execute("SET ROLE hr_migrator")
                 return apply_migrations(conn, MIGRATIONS)
         results = list(pool.map(lambda _: run(), range(2)))
     assert sorted(results, key=len) == [(), REVISIONS]
@@ -85,6 +90,7 @@ def test_lock_blocks_until_holder_commits(database) -> None:
             conn.execute("SELECT pg_advisory_xact_lock(%s)", (MIGRATION_LOCK,))
             def run():
                 with psycopg.connect(dsn, autocommit=True) as other:
+                    other.execute("SET ROLE hr_migrator")
                     started.set()
                     return apply_migrations(other, MIGRATIONS)
             future = pool.submit(run)
@@ -328,8 +334,10 @@ def test_version_pointers_and_embedding_scope(installed) -> None:
 def test_function_execution_and_future_defaults_are_private(installed) -> None:
     """Neither current nor future deployment-created functions grant public EXECUTE."""
     conn, _ = installed
-    conn.execute("CREATE FUNCTION app.synthetic_default_check() RETURNS integer "
-                 "LANGUAGE sql SET search_path=pg_catalog AS 'SELECT 1'")
+    with conn.transaction():
+        conn.execute("SET LOCAL ROLE hr_migrator")
+        conn.execute("CREATE FUNCTION app.synthetic_default_check() RETURNS integer "
+                     "LANGUAGE sql SET search_path=pg_catalog AS 'SELECT 1'")
     # PUBLIC is the ACL grantee OID 0, not a login accepted by has_function_privilege.
     assert conn.execute(
         "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace, "

@@ -82,14 +82,17 @@ expose another document's embedding. Revocation is checked for each statement
 under the connector's default READ COMMITTED isolation.
 
 ACL lookup is deliberately one-way: ACL self-read → document → version/chunk →
-cache/profile. No helper is SECURITY DEFINER, so no helper gains owner privileges
-or bypasses RLS. Helpers use fixed, qualified names and a fixed search path;
+cache/profile. The authorization lookup helpers remain SECURITY INVOKER and gain
+no owner privileges. Revision 0005 adds narrowly granted document operation
+routines with scoped owner policies under forced RLS; see
+[PDF upload operations](document-uploads.md). Helpers use qualified names and a fixed search path;
 PUBLIC cannot execute them. Future deployment-created functions and tables
 remain private by default.
 
 Direct writes to documents, ACLs, versions, jobs, chunks and embeddings remain
-denied. Upload/ACL bootstrap, fenced worker writes, claim/reclaim and publication
-will use separately reviewed transactional operations when their slices ship.
+denied. Upload/ACL bootstrap and soft deletion now use the reviewed transactional
+operations in revision 0005. Fenced worker writes, claim/reclaim and publication
+will use separate reviewed operations when their slices ship.
 This prevents self-granting access, fabricating a lease or activating staged data.
 Audit records can only be appended within the current tenant and pseudonymous
 principal; runtime logins cannot read, update, delete or truncate the ledger.

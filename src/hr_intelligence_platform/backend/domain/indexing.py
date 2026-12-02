@@ -1,9 +1,9 @@
 """Index compatibility and leased ingestion values."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field, FiniteFloat, NonNegativeInt, PositiveInt
+from pydantic import AwareDatetime, Field, FiniteFloat, NonNegativeInt, PositiveInt, model_validator
 
 from . import Contract, Text
 from .identity import TrustedScope
@@ -44,3 +44,25 @@ class IndexedChunk(Contract):
     ordinal: NonNegativeInt
     text: Text
     embedding: Annotated[tuple[FiniteFloat, ...], Field(min_length=1)]
+
+
+class JobStatus(Submission):
+    """Job progress, page coverage and a public terminal failure code."""
+
+    state: Literal["queued", "running", "complete", "failed", "superseded"]
+    total_pages: PositiveInt | None = None
+    extracted_pages: tuple[PositiveInt, ...] = ()
+    indexed_chunks: NonNegativeInt = 0
+    reason: FailureReason | None = None
+
+    @model_validator(mode="after")
+    def validate_progress(self) -> Self:
+        """Return validated progress or raise ValueError for inconsistent coverage."""
+        if (self.state == "failed") != (self.reason is not None):
+            raise ValueError("A failed job requires a terminal reason")
+        if self.extracted_pages and (
+            self.total_pages is None or max(self.extracted_pages) > self.total_pages
+            or len(set(self.extracted_pages)) != len(self.extracted_pages)
+        ):
+            raise ValueError("Page coverage must identify distinct pages within the document")
+        return self
