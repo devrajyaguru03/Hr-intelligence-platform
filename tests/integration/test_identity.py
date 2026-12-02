@@ -78,6 +78,29 @@ def test_identity_membership_revocation_regrant_and_pool_reset(identity_database
         assert events == [("allowed",), ("denied",), ("allowed",)]
 
 
+def test_verified_subjects_keep_distinct_scopes_on_reused_pool(
+    identity_database: tuple[psycopg.Connection, TrustedScope],
+) -> None:
+    """Resolve two synthetic tenants without leaking identity settings across requests."""
+    _, scope = identity_database
+    other_identity = VerifiedIdentity(issuer=IDENTITY.issuer, subject="other-user")
+    with login("hr_app") as connector:
+        store = PostgresIdentityStore(connector)
+        first = store.resolve(IDENTITY)
+        second = store.resolve(other_identity)
+        assert first is not None and second is not None
+        assert first.scope == scope
+        assert second.active
+        assert second.scope.tenant_id != scope.tenant_id
+        assert second.scope.principal_id != scope.principal_id
+        assert second.scope.capabilities == frozenset({"reports:read"})
+        assert store.resolve(IDENTITY) == first
+        with connector.pool.connection() as conn:
+            assert conn.execute("SELECT count(*) FROM app.identity_memberships").fetchone() == (0,)
+            assert not conn.execute("SELECT current_setting('app.oidc_subject',true)").fetchone()[0]
+            assert not conn.execute("SELECT current_setting('app.oidc_issuer',true)").fetchone()[0]
+
+
 @pytest.mark.parametrize("issuer,subject", [
     (IDENTITY.issuer, "missing"), ("https://other-issuer.test/", IDENTITY.subject),
     (IDENTITY.issuer, "'; DROP SCHEMA app CASCADE; --"),
