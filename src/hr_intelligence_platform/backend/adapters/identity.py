@@ -4,29 +4,16 @@ from collections.abc import Mapping
 from uuid import uuid4
 
 import psycopg
-from psycopg.conninfo import conninfo_to_dict
 from pydantic import ValidationError
 
-from .postgres import DatabaseRole, PostgresConnector
+from .postgres import DatabaseRole, PostgresConnector, validate_database_transport
 from ..domain.errors import ProviderUnavailable
 from ..domain.identity import Membership, SecurityEvent, TrustedScope, VerifiedIdentity
 
 
 def validate_identity_database_transport(environment: Mapping[str, str]) -> None:
     """Reject remote identity connections without verify-full TLS before pool startup."""
-    dsn = environment.get("APP_DATABASE_URL")
-    if not dsn:
-        raise ValueError("Missing database configuration: APP_DATABASE_URL")
-    try:
-        settings = conninfo_to_dict(dsn)
-    except psycopg.Error:
-        raise ValueError("Invalid identity database configuration") from None
-    loopback = ("localhost", "127.0.0.1", "::1")
-    hostaddr = settings.get("hostaddr", environment.get("PGHOSTADDR", ""))
-    local = (settings.get("host") in loopback and (not hostaddr or hostaddr in loopback)
-             and not settings.get("service") and not environment.get("PGSERVICE"))
-    if not local and settings.get("sslmode") != "verify-full":
-        raise ValueError("Remote identity database connections require verify-full TLS")
+    validate_database_transport(DatabaseRole.APPLICATION, environment)
 
 
 class PostgresIdentityStore:

@@ -57,6 +57,11 @@ uv run uvicorn hr_intelligence_platform.backend.main:app --reload
 
 Open [API documentation](http://127.0.0.1:8000/docs) or request `GET http://127.0.0.1:8000/health`. A healthy process returns `{"status":"ok"}`. This endpoint checks API liveness.
 
+## Database pool operation
+
+[Database pool lifecycles](database-pools.md) explains role configuration, TLS,
+startup/shutdown cleanup, synchronous work limits and connection budgeting.
+
 ## Model configuration
 
 [DEV-79 model setup and synthetic benchmark](model-benchmark.md) covers optional Google models, Groq chat failover, and how to compare candidates before the pilot.
