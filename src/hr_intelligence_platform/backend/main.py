@@ -25,6 +25,7 @@ from .adapters.audit import PostgresAuditWriter
 from .adapters.readiness import PostgresReadiness
 from .api.documents import router as documents_router
 from .application.ingest import DocumentService
+from .application.citations import CitationService
 from .application.chunking import CHUNKER_VERSION
 from .adapters.documents import PostgresDocumentStore
 from .adapters.model_config import ModelConfig
@@ -53,7 +54,8 @@ type ApiFactory = Callable[[PostgresConnector, PostgresConnector, PostgresConnec
 def create_app(build_dependencies: ApiFactory | None = None, *,
                authentication: AuthenticationService | None = None,
                readiness: ReadinessProbe | None = None,
-               documents: DocumentService | None = None) -> FastAPI:
+               documents: DocumentService | None = None,
+               citations: CitationService | None = None) -> FastAPI:
     """Create the API, opening scoped pools during startup when adapters are supplied."""
 
     @contextmanager
@@ -71,6 +73,7 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
                 api.state.model_resources = models
                 stack.callback(delattr, api.state, "model_resources")
             application = None
+            citation_operations = citations
             connectors: tuple[PostgresConnector, ...] = ()
             if build_dependencies is not None:
                 application, retrieval, reporting = (
@@ -85,6 +88,11 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
                     dependencies = replace(dependencies, model=models.model)
                 api.state.dependencies = dependencies
                 stack.callback(delattr, api.state, "dependencies")
+                if citation_operations is None:
+                    citation_operations = CitationService(dependencies.passages)
+            if citation_operations is not None:
+                api.state.citations = citation_operations
+                stack.callback(delattr, api.state, "citations")
             document_operations = documents
             documents_enabled = environ.get("HR_DOCUMENTS_ENABLED", "0")
             if documents_enabled not in ("0", "1"):
