@@ -327,7 +327,7 @@ def test_upgrade_gives_existing_obsolete_versions_a_full_retention_interval(data
     obsolete = seed(admin, tenant, principal, active=False)
     admin.execute('SET ROLE hr_migrator')
     try:
-        assert apply_migrations(admin, root / 'migrations') == (8,)
+        assert apply_migrations(admin, root / 'migrations') == (8, 9)
     finally:
         admin.execute('RESET ROLE')
     assert admin.execute('SELECT retired_at FROM app.document_versions WHERE document_id=%s',

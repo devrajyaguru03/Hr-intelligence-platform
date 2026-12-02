@@ -62,7 +62,7 @@ does not revoke legitimate DBA access.
 | `hr_app` / `APP_DATABASE_URL` | Read authorized live document metadata, version metadata without PDF bytes, job status and referenced profiles; append scoped audit events. |
 | `hr_ingest` / `INGEST_DATABASE_URL` | Claim jobs through the restricted routine; read only the current lease’s live document, source PDF, profile, job and staged chunks/cache with a current **write** ACL; append scoped audit events. |
 | `hr_retrieval` / `RETRIEVAL_DATABASE_URL` | Read authorized live documents, active-version chunks, their cache entries and profiles; append scoped audit events. No PDF bytes. |
-| `hr_reporting` / `REPORTING_DATABASE_URL` | Schema usage and scoped audit INSERT only. No document data, source tables, or views until explicitly approved. |
+| `hr_reporting` / `REPORTING_DATABASE_URL` | Scoped audit INSERT and SELECT on the two DEV-95 approved aggregate views. No document data or reporting source-table access. |
 | `hr_migrator` / `MIGRATION_DATABASE_URL` | Deployment DDL and object ownership; never a runtime identity. |
 
 All eight original tenant tables retain enabled and forced RLS. Missing, empty
@@ -101,8 +101,8 @@ application audit writer must use a separate authorized write transaction.
 
 ## Reporting view boundary
 
-There are no production reporting relations yet. Grant SELECT only on each
-reviewed aggregate view; never grant blanket access to future relations. Use a
+Revision 0009 adds the [DEV-95 catalog and reporting views](reporting-metrics.md).
+Grant SELECT only on each reviewed aggregate view; never grant blanket access to future relations. Use a
 non-bypass deployment owner, forced tenant/principal RLS on underlying sources
 and `security_barrier=true` on owner-executed views. The source policy must apply
 to the view owner and use the caller's trusted transaction scope. Without an
