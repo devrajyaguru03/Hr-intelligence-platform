@@ -19,6 +19,7 @@ dependencies = [
     "python-multipart==0.0.34",
     "uvicorn==0.55.0",
     "sentencepiece==0.2.3",
+    "deepagents==0.7.44",
 ]
 
 [build-system]
