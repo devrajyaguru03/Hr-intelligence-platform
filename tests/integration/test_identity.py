@@ -37,7 +37,7 @@ def identity_database(database, monkeypatch):
     dbname = conninfo_to_dict(dsn)["dbname"]
     with psycopg.connect(private_dsn("MIGRATION_ROLE_TEST_DATABASE_URL", dbname),
                          autocommit=True, connect_timeout=5) as deploy:
-        assert apply_migrations(deploy, ROOT / "migrations") == (1, 2, 3, 4)
+        assert apply_migrations(deploy, ROOT / "migrations") == (1, 2, 3, 4, 5)
     tenant, principal = uuid4(), uuid4()
     admin.execute("INSERT INTO app.identity_memberships "
                   "(tenant_id,principal_id,issuer,subject,capabilities) VALUES (%s,%s,%s,%s,%s)",

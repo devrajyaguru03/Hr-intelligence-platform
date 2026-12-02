@@ -25,8 +25,8 @@ def test_each_runtime_login_can_probe_but_not_read_ledger(authorized, role):
     with login(role) as connector:
         PostgresReadiness((connector,)).check()
         with connector.pool.connection() as conn:
-            assert conn.execute("SELECT app.schema_is_current(4)").fetchone() == (True,)
-            assert conn.execute("SELECT app.schema_is_current(3)").fetchone() == (False,)
+            assert conn.execute("SELECT app.schema_is_current(5)").fetchone() == (True,)
+            assert conn.execute("SELECT app.schema_is_current(4)").fetchone() == (False,)
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute("SELECT * FROM migration_control.schema_revisions")
             if role != "hr_reporting":
@@ -42,10 +42,10 @@ def test_http_readiness_checks_live_database_and_keeps_liveness(authorized, fail
     with TestClient(create_app(lambda *_: dependencies)) as client:
         assert client.get("/ready").status_code == 200
         if failure == "stale":
-            admin.execute("DELETE FROM migration_control.schema_revisions WHERE revision=4")
+            admin.execute("DELETE FROM migration_control.schema_revisions WHERE revision=5")
         elif failure == "newer":
             admin.execute("INSERT INTO migration_control.schema_revisions (revision,name,checksum) "
-                          "VALUES (5,'0005_synthetic.sql',%s)", ("0" * 64,))
+                          "VALUES (6,'0006_synthetic.sql',%s)", ("0" * 64,))
         elif failure == "missing_function":
             admin.execute("DROP FUNCTION app.schema_is_current(integer)")
         elif failure == "missing_vector":

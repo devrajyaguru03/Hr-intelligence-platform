@@ -23,6 +23,10 @@ from .adapters.postgres import DatabaseRole, PostgresConnector
 from .adapters.resources import open_connector
 from .adapters.audit import PostgresAuditWriter
 from .adapters.readiness import PostgresReadiness
+from .api.documents import router as documents_router
+from .application.ingest import DocumentService
+from .adapters.documents import PostgresDocumentStore
+from .adapters.model_config import ModelConfig
 from .api.errors import ErrorResponse, public_error
 from .application.auth import AuthenticationService
 from .application.ports import (
@@ -47,7 +51,8 @@ type ApiFactory = Callable[[PostgresConnector, PostgresConnector, PostgresConnec
 
 def create_app(build_dependencies: ApiFactory | None = None, *,
                authentication: AuthenticationService | None = None,
-               readiness: ReadinessProbe | None = None) -> FastAPI:
+               readiness: ReadinessProbe | None = None,
+               documents: DocumentService | None = None) -> FastAPI:
     """Create the API, opening scoped pools during startup when adapters are supplied."""
 
     @contextmanager
@@ -79,6 +84,27 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
                     dependencies = replace(dependencies, model=models.model)
                 api.state.dependencies = dependencies
                 stack.callback(delattr, api.state, "dependencies")
+            document_operations = documents
+            documents_enabled = environ.get("HR_DOCUMENTS_ENABLED", "0")
+            if documents_enabled not in ("0", "1"):
+                raise ValueError("HR_DOCUMENTS_ENABLED must be 0 or 1")
+            if document_operations is None and documents_enabled == "1":
+                try:
+                    upload_limit = int(environ.get("HR_UPLOAD_MAX_BYTES", "10485760"))
+                    dimensions = int(environ.get("HR_EMBEDDING_DIMENSIONS", "768"))
+                    profile = ModelConfig(dimensions=dimensions).profile("page-600-overlap-80-v1")
+                except ValueError:
+                    raise ValueError("Invalid document upload configuration") from None
+                if application is None:
+                    application = stack.enter_context(open_connector(DatabaseRole.APPLICATION))
+                    connectors = (application,)
+                store = PostgresDocumentStore(application)
+                document_operations = DocumentService(
+                    store, store, store, PostgresAuditWriter(application), profile, max_bytes=upload_limit,
+                )
+            if document_operations is not None:
+                api.state.documents = document_operations
+                stack.callback(delattr, api.state, "documents")
             service = authentication
             if service is None and identity_config is not None:
                 if application is None:
@@ -110,6 +136,7 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
         description="Evidence-grounded answers over authorized company data.",
         lifespan=lifespan,
     )
+    api.include_router(documents_router)
     api.add_api_route("/health", health_check, methods=["GET"], tags=["health"])
     api.add_api_route("/ready", readiness_check, methods=["GET"], tags=["health"])
     api.add_exception_handler(ApplicationError, handle_error)
