@@ -9,6 +9,23 @@ from ..domain.identity import Membership, SecurityEvent, TrustedScope, VerifiedI
 from ..domain.indexing import FailureReason, IndexedChunk, IndexingProfile, JobStatus, Lease, Submission
 from ..domain.metrics import MetricDefinition, ReportSpec
 from ..domain.questions import Route
+from ..domain.extraction import ExtractionResult
+
+
+class PdfExtractor(Protocol):
+    """Extract supplied bytes after the caller has authorized the source read."""
+
+    def extract(self, pdf: bytes) -> ExtractionResult:
+        """Return bounded text/coverage or an allowlisted failure, never raw errors."""
+        ...
+
+
+class TextTokenizer(Protocol):
+    """Provide deterministic local token boundaries without provider calls."""
+
+    def ends(self, text: str) -> tuple[int, ...]:
+        """Return nondecreasing character end offsets, one per token; raise ValueError on failure."""
+        ...
 
 
 class ReadinessProbe(Protocol):
