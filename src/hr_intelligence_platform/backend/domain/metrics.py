@@ -2,7 +2,7 @@
 
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
 
@@ -35,15 +35,22 @@ class ReportSpec(Contract):
 
     metric_id: CatalogId
     period: Period
-    dimensions: tuple[CatalogId, ...] = ()
-    filters: tuple[DimensionValue, ...] = ()
+    dimensions: Annotated[tuple[CatalogId, ...], Field(max_length=2)] = ()
+    filters: Annotated[tuple[DimensionValue, ...], Field(max_length=3)] = ()
 
 
 class MetricDefinition(Contract):
-    """Public catalog entry describing supported groupings and units."""
+    """Versioned public semantics; contains no executable SQL or identifiers."""
 
     metric_id: CatalogId
-    unit: Text
+    catalog_version: Literal["v1"]
+    description: Text
+    unit: Literal["people", "days"]
+    timezone: Literal["Asia/Kolkata"]
+    period_rule: Literal["active_at_period_end", "approved_days_in_period"]
+    minimum_group_size: Annotated[int, Field(strict=True, ge=5)]
+    filter_operator: Literal["eq"] = "eq"
+    filter_value_type: Literal["text"] = "text"
     allowed_dimensions: tuple[CatalogId, ...]
     allowed_filters: tuple[CatalogId, ...]
 

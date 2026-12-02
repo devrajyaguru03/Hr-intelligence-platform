@@ -38,8 +38,10 @@ public deployment CLI enforces transport checks. Do not use application pools.
 The initial migration creates document metadata, principal/group ACL entries,
 immutable PDF versions, ingestion job records, immutable indexing profiles,
 tenant-scoped embedding cache, page-local chunks and append-only audit records.
-`reporting` is reserved for later approved views; this issue does not invent HR
-reporting definitions or source tables.
+Revision 0009 adds administrator-curated reporting sources and restricted aggregate
+views. See [reporting definitions and security](reporting-metrics.md) before
+loading facts or using the reporting login. The original migration itself does
+not define HR reporting semantics.
 
 All dependent keys include tenant scope. Version pointers also include document
 scope. Content/profile uniqueness deduplicates uploads per document. Cache keys
