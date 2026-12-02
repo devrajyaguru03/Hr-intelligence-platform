@@ -34,7 +34,10 @@ def test_scoped_transaction(role):
                 vector = conn.execute("SELECT '[1,2]'::vector").fetchone()[0]
                 assert vector.to_list() == [1, 2]
         with connector.pool.connection() as conn:
-            assert not conn.execute("SELECT current_setting('app.tenant_id', true)").fetchone()[0]
+            assert conn.execute(
+                "SELECT nullif(current_setting('app.tenant_id', true), ''), "
+                "nullif(current_setting('app.principal_id', true), '')"
+            ).fetchone() == (None, None)
     finally:
         connector.pool.close()
 
@@ -79,8 +82,9 @@ def test_role_pool_configuration(
         min_size=1,
         max_size=2,
         timeout=5,
+        max_waiting=2,
         open=False,
-        kwargs={"autocommit": True, "connect_timeout": 5},
+        kwargs={"autocommit": True, "connect_timeout": 5, "gssencmode": "disable"},
         configure=register_vector
         if role in (DatabaseRole.INGESTION, DatabaseRole.RETRIEVAL)
         else None,

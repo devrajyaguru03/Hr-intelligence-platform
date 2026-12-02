@@ -1,13 +1,14 @@
 """Application entry point for the Company Intelligence Platform API."""
 
-from collections.abc import Awaitable, Callable, AsyncIterator
-from contextlib import ExitStack, asynccontextmanager
+from collections.abc import Awaitable, Callable, AsyncIterator, Iterator
+from contextlib import ExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
 from os import environ
 from uuid import uuid4
 
 import httpx
 from fastapi import FastAPI, Request
+from fastapi.concurrency import contextmanager_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 
@@ -40,8 +41,8 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
                authentication: AuthenticationService | None = None) -> FastAPI:
     """Create the API, opening scoped pools during startup when adapters are supplied."""
 
-    @asynccontextmanager
-    async def lifespan(api: FastAPI) -> AsyncIterator[None]:
+    @contextmanager
+    def api_resources(api: FastAPI) -> Iterator[None]:
         identity_config = oidc_config_from_environment(environ)
         if identity_config is not None and authentication is None:
             validate_identity_database_transport(environ)
@@ -78,6 +79,13 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
             if service is not None:
                 api.state.authentication = service
                 stack.callback(delattr, api.state, "authentication")
+            yield
+
+    @asynccontextmanager
+    async def lifespan(api: FastAPI) -> AsyncIterator[None]:
+        # Starlette bounds synchronous work with its thread capacity limiter;
+        # pool startup/shutdown must not block the API event loop either.
+        async with contextmanager_in_threadpool(api_resources(api)):
             yield
 
     api = FastAPI(

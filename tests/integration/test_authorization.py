@@ -353,3 +353,47 @@ def test_test_connection_diagnostics_are_private(database: DatabaseFixture) -> N
     _, dsn = database
     assert repr(dsn) == "<private test connection>"
     assert "password=" not in repr(database)
+
+
+@pytest.mark.parametrize("role", ROLES)
+@pytest.mark.parametrize("outcome", ["commit", "application_error", "database_error"])
+def test_reused_connection_clears_both_scope_settings(
+    authorized: AuthorizationFixture, role: str, outcome: str,
+) -> None:
+    """The same physical connection serves alternating scopes without identity leaks."""
+    _, tenant, principal, _, _ = authorized
+    with login(role) as connector:
+        backend = None
+        for scoped_tenant, scoped_principal in (
+            (tenant, principal), (uuid4(), uuid4()), (tenant, principal),
+        ):
+            def exercise() -> None:
+                nonlocal backend
+                with connector.transaction(scoped_tenant, scoped_principal) as conn:
+                    row = conn.execute(
+                        "SELECT pg_backend_pid(), current_setting('app.tenant_id'), "
+                        "current_setting('app.principal_id')"
+                    ).fetchone()
+                    if backend is None:
+                        backend = row[0]
+                    assert row == (backend, str(scoped_tenant), str(scoped_principal))
+                    if outcome == "application_error":
+                        raise RuntimeError("synthetic rollback")
+                    if outcome == "database_error":
+                        conn.execute("SELECT 1 / 0")
+
+            if outcome == "commit":
+                exercise()
+            else:
+                error = RuntimeError if outcome == "application_error" else psycopg.errors.DivisionByZero
+                with pytest.raises(error):
+                    exercise()
+            with connector.pool.connection() as conn:
+                assert conn.execute(
+                    "SELECT pg_backend_pid(), nullif(current_setting('app.tenant_id',true), ''), "
+                    "nullif(current_setting('app.principal_id',true), '')"
+                ).fetchone() == (backend, None, None)
+                if role == "hr_reporting":
+                    assert conn.execute("SELECT total FROM reporting.synthetic_approved").fetchone() == (None,)
+                else:
+                    assert conn.execute("SELECT document_id FROM app.documents").fetchall() == []
