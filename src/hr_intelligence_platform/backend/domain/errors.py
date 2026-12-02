@@ -21,6 +21,10 @@ class UnsupportedMetric(ApplicationError):
     """Metric or requested grouping is unavailable in the scoped catalog."""
 
 
+class ReportLimitExceeded(ApplicationError):
+    """The report needs narrower filters to fit the aggregate row budget."""
+
+
 class UnsupportedUpload(ApplicationError):
     """Uploaded content is not an accepted PDF."""
 
