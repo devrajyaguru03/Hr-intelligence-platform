@@ -13,7 +13,7 @@ from requests import Session
 from urllib3.util import Retry
 
 from .model_config import ModelConfigurationError, model_key
-from ..domain.document_agent import DocumentAgentResult
+from ..domain.document_agent import DOCUMENT_PROMPT_REVISION, DocumentAgentResult
 
 
 @contextmanager
@@ -49,16 +49,20 @@ def export_document_trace(result: DocumentAgentResult, duration: float, environm
 
 
 def post_document_trace(client: Client, result: DocumentAgentResult, duration: float, *,
-                        project: str, example_id: UUID | None = None) -> None:
+                        project: str, example_id: UUID | None = None,
+                        evaluation_run_id: UUID | None = None) -> None:
     """Post only explicitly reconstructed safe fields; raise safe configuration errors."""
     if not fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", project) or not isfinite(duration) or duration < 0:
         raise ModelConfigurationError("Invalid document telemetry configuration")
+    if evaluation_run_id is not None and not isinstance(evaluation_run_id, UUID):
+        raise ModelConfigurationError("Invalid evaluation run identity")
     end = datetime.now(timezone.utc)
     start = end - timedelta(seconds=duration)
     root = RunTree(id=result.run_id, name="document-agent", project_name=project, ls_client=client,
         inputs={}, outputs={}, start_time=start, end_time=end, reference_example_id=example_id,
         extra={"metadata": {"status": result.status, "tool_calls": len(result.calls),
-                            "evidence_count": len(result.evidence), "prompt_revision": "document-agent-v1"}})
+                            "evidence_count": len(result.evidence), "prompt_revision": DOCUMENT_PROMPT_REVISION,
+                            **({"evaluation_run_id": str(evaluation_run_id)} if evaluation_run_id else {})}})
     root.post()
     for span in result.spans:
         child = root.create_child(span.name, run_type="llm" if span.name == "model" else "tool",

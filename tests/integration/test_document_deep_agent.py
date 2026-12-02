@@ -1,6 +1,7 @@
 """Real-role RLS and revocation through the actual Document Deep Agent graph."""
 
 import asyncio
+from json import dumps
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -37,7 +38,7 @@ def test_agent_uses_real_scoped_reads_and_rechecks_page_access(authorized, chang
             "args": {"query": "annual leave", "k": 5}}]),
         AIMessage(content="", tool_calls=[{"name": "get_page", "id": "page",
             "args": {"document_version_id": str(ref.document_version_id), "page": 1}}]),
-        AIMessage(content=f"20 leave days [{ref.chunk_id}]"),
+        AIMessage(content=dumps({"abstain": False, "claims": [{"chunk_id": str(ref.chunk_id), "quote": "Synthetic policy: 20 leave days."}]})),
     ])
     with login("hr_retrieval") as retrieval, login("hr_app") as app:
         reader = PostgresPassageReader(retrieval, QueryFake(), PROFILE, PostgresAuditWriter(app))

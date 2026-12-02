@@ -1,15 +1,15 @@
-"""Publish immutable synthetic goldens and validate the cloud copy before live evals."""
+"""Export synthetic goldens locally and validate manually uploaded cloud copies."""
 
 from hashlib import sha256
 from json import dumps
-from os import environ
+from pathlib import Path
+from re import fullmatch
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from langsmith import Client
 from langsmith.utils import LangSmithNotFoundError
 
 from evals.document_agent import AgentGolden, DATASET_NAME, GoldenDataset, case_scope, load_goldens
-from hr_intelligence_platform.backend.adapters.document_telemetry import open_langsmith
 
 
 def example_id(case: AgentGolden) -> UUID:
@@ -73,26 +73,58 @@ def publish_goldens(client: Client, data: GoldenDataset) -> tuple[UUID, str]:
     return dataset.id, dataset.url or f"https://smith.langchain.com/datasets/{dataset.id}"
 
 
-def validate_cloud_goldens(client: Client, data: GoldenDataset) -> UUID:
-    """Require exact cloud references, fixture data and case membership before live scoring."""
+def validated_cloud_examples(client: Client, data: GoldenDataset) -> tuple[UUID, dict[str, UUID]]:
+    """Check exact references, allowing manually uploaded examples to have new UUIDs.
+
+    Stable case metadata determines membership; missing, duplicate or changed
+    examples raise ValueError without exporting their contents.
+    """
     dataset = client.read_dataset(dataset_name=DATASET_NAME)
-    examples = {example.id: example for example in client.list_examples(dataset_id=dataset.id, limit=len(data.cases) + 1)}
-    if set(examples) != {example_id(case) for case in data.cases}:
+    rows = list(client.list_examples(dataset_id=dataset.id, limit=len(data.cases) + 1))
+    examples = {(example.metadata or {}).get("case_id"): example for example in rows}
+    if len(rows) != len(examples) or set(examples) != {case.id for case in data.cases}:
         raise ValueError("Unexpected golden dataset membership")
     for case in data.cases:
-        _check_example(examples[example_id(case)], example_payload(data, case), dataset.id)
-    return dataset.id
+        _check_example(examples[case.id], example_payload(data, case), dataset.id)
+    return dataset.id, {case_id: example.id for case_id, example in examples.items()}
+
+
+def validate_cloud_goldens(client: Client, data: GoldenDataset) -> UUID:
+    """Return the dataset ID only after its manually uploaded references match."""
+    return validated_cloud_examples(client, data)[0]
+
+
+def evaluation_project(client: Client, project: str) -> str:
+    """Reuse one tracing project; create it once without turning it into an experiment.
+
+    Reject invalid names before any service call. Separate evaluation runs use
+    UUID metadata on traces, keeping existing project configuration unchanged.
+    """
+    if not fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", project):
+        raise ValueError("Invalid evaluation project name")
+    if not client.has_project(project_name=project):
+        client.create_project(project, metadata={"synthetic": True})
+    return project
+
+
+def export_goldens(data: GoldenDataset, path: Path) -> None:
+    """Write self-contained JSONL inputs, outputs and metadata for manual upload.
+
+    File-system errors propagate to the caller; no cloud connection is opened.
+    """
+    path.write_text("".join(dumps(example_payload(data, case), sort_keys=True) + "\n"
+                            for case in data.cases), encoding="utf-8")
 
 
 def main() -> int:
-    """Publish only repository-owned synthetic data; keep service errors out of the terminal."""
+    """Export repository-owned synthetic data locally for the owner's manual upload."""
     try:
-        with open_langsmith(environ) as client:
-            _, url = publish_goldens(client, load_goldens())
-        print(f"Published and verified {DATASET_NAME}: {url}")
+        path = Path(__file__).parent / "datasets" / "document_agent_v2.langsmith.jsonl"
+        export_goldens(load_goldens(), path)
+        print(f"Exported synthetic goldens for manual upload to {DATASET_NAME}.")
         return 0
     except Exception:
-        print("Golden publication pending: configure LangSmith access and retry; no service details logged.")
+        print("Golden export failed; no service was contacted.")
         return 1
 
 

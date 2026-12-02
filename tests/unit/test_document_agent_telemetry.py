@@ -101,3 +101,59 @@ def test_export_failure_is_optional_and_safe(monkeypatch, caplog):
     result = DocumentAgentResult(run_id=uuid4(), status="unavailable")
     assert export_document_trace(result, 0.1, {}) is False
     assert "sensitive" not in caplog.text
+
+
+def test_manual_upload_allows_new_ids_but_rejects_duplicate_cases():
+    from evals.langsmith_document_agent import validated_cloud_examples
+    client, data = DatasetClient(), load_goldens()
+    publish_goldens(client, data)
+    for example in client.examples.values():
+        example.id = uuid4()
+    dataset_id, mapping = validated_cloud_examples(client, data)
+    assert dataset_id == client.dataset.id
+    assert set(mapping) == {case.id for case in data.cases}
+    assert set(mapping.values()) == {example.id for example in client.examples.values()}
+    rows = list(client.examples.values())
+    rows[-1].metadata["case_id"] = rows[0].metadata["case_id"]
+    with pytest.raises(ValueError, match="membership"):
+        validated_cloud_examples(client, data)
+
+
+def test_local_export_requires_no_cloud_and_preserves_payload(tmp_path):
+    from json import loads
+    from evals.langsmith_document_agent import export_goldens, example_payload
+    data = load_goldens()
+    path = tmp_path / "manual.jsonl"
+    export_goldens(data, path)
+    rows = [loads(line) for line in path.read_text().splitlines()]
+    assert rows == [example_payload(data, case) for case in data.cases]
+
+
+def test_shared_project_is_reused_and_bad_names_fail_before_io():
+    from evals.langsmith_document_agent import evaluation_project
+    client = Mock()
+    client.has_project.return_value = True
+    assert evaluation_project(client, "hr-document-agent") == "hr-document-agent"
+    client.create_project.assert_not_called()
+    client.has_project.return_value = False
+    assert evaluation_project(client, "hr-document-agent") == "hr-document-agent"
+    client.create_project.assert_called_once_with("hr-document-agent", metadata={"synthetic": True})
+    client.reset_mock()
+    with pytest.raises(ValueError):
+        evaluation_project(client, "../sensitive")
+    client.has_project.assert_not_called()
+
+
+def test_trace_groups_runs_with_safe_id_and_current_revision(monkeypatch):
+    from hr_intelligence_platform.backend.domain.document_agent import DOCUMENT_PROMPT_REVISION
+    from hr_intelligence_platform.backend.adapters.model_config import ModelConfigurationError
+    tree = Mock()
+    monkeypatch.setattr("hr_intelligence_platform.backend.adapters.document_telemetry.RunTree", tree)
+    result = DocumentAgentResult(run_id=uuid4(), status="insufficient_evidence")
+    evaluation_id = uuid4()
+    post_document_trace(Mock(), result, 0.1, project="hr-document-agent", evaluation_run_id=evaluation_id)
+    metadata = tree.call_args.kwargs["extra"]["metadata"]
+    assert metadata["evaluation_run_id"] == str(evaluation_id)
+    assert metadata["prompt_revision"] == DOCUMENT_PROMPT_REVISION
+    with pytest.raises(ModelConfigurationError):
+        post_document_trace(Mock(), result, 0.1, project="hr-document-agent", evaluation_run_id="Private content")
