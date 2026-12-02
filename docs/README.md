@@ -28,6 +28,103 @@ flowchart TB
 
 The Document Agent retrieves PDF passages with page citations. The SQL Agent queries approved reporting metrics. LangGraph coordinates questions that need either source or both. A separate worker processes PDF uploads and publishes complete document versions.
 
+### Bounded SQL branch — DEV-97
+
+`backend/agents/sql.py` provides `SQLAgent(model, reports)`. The calling entry
+point owns the native LangChain chat model and injects a `ReportReader`; the
+production reader is `PostgresReportReader` with the reporting-role connector
+and a separate application-role audit writer. Call
+`await agent.run(verified_scope, question, run_id=run_id)` with identity resolved
+by authentication, never identity supplied by the model or request body.
+This branch is ready for the planned question graph; DEV-97 does not expose a
+new HTTP endpoint or implement mixed-answer synthesis.
+
+Only `list_metrics()` and `run_report(metric, period, dimensions, filters)` are
+available, including after SDK middleware loads. The latter translates to the
+existing `ReportSpec` and static parameterized compiler. Each run gets private
+scratch state with no filesystem tools, shell, delegation or persistent store.
+The runtime enforces four tool attempts, one invalid-argument correction within
+that budget, a 30-second deadline and the existing 100-row-per-report limit.
+The reporting adapter retains its five-second database statement timeout.
+
+The model selects zero-based indices of reports returned during this run.
+It cannot supply answer prose or numeric results. The branch returns typed
+`ReportEvidence` with exact inputs, decimal rows, unit and observation time.
+Before returning a candidate, it rereads each selected report once through the
+audited reader and discards changed or revoked results. These verification reads
+are outside the model's four-tool budget, bounded by at most four selected
+reports and the same request deadline. Cancellation prevents further work;
+an already running database read can continue until its database timeout.
+
+Outcomes distinguish `candidate`, `unsupported`, `clarification`,
+`insufficient_evidence`, `budget_exceeded`, `timeout`, `unavailable`,
+`invalid_tool`, `denied` and `limit_exceeded`. Empty or privacy-suppressed rows
+never become zero. A candidate is branch evidence, not a final verified answer
+to a mixed question. Raw framework tracing is disabled because it contains HR
+questions, filters and rows; do not log or shared-cache returned evidence.
+Execution records contain tool names/outcomes only. Credentials stay in the
+injected adapters, outside graph state and tool schemas.
+
+Run deterministic unit and provider-wire checks without network calls:
+
+```sh
+uv run --no-sync pytest -q tests/unit/test_sql_agent.py tests/contract/test_sql_agent_wire.py
+```
+
+With owner approval and an isolated test PostgreSQL server configured as
+described in [database authorization](database-authorization.md), run:
+
+```sh
+HR_RUN_MIGRATION_TESTS=1 uv run --no-sync pytest -q tests/integration/test_sql_deep_agent.py
+uv run --no-sync pytest -q
+```
+
+DeepEval 4.3.6 is already installed; no dependency was added. The versioned
+synthetic suite covers report-only and mixed-report branches, missing periods,
+unsupported metrics, outage, cross-tenant scope, revocation, suppression and
+forged tools. Offline cases use scripted models through the real SDK graph;
+they measure enforcement, not live model quality. Numeric assertions run in
+Python without a judge. The runner disables dotenv/legacy-keyfile loading and
+telemetry before importing DeepEval. Run offline checks with those defaults
+also supplied before any pytest plugin or CLI starts:
+
+```sh
+DEEPEVAL_DISABLE_DOTENV=1 DEEPEVAL_DISABLE_LEGACY_KEYFILE=1 DEEPEVAL_TELEMETRY_OPT_OUT=YES DEEPEVAL_UPDATE_WARNING_OPT_OUT=YES uv run --no-sync pytest -q -c pyproject.toml evals/test_sql_agent_eval.py -k offline
+```
+
+Paid synthetic model runs require separate owner approval and the Google key
+available privately to the process. After explicit approval to use a local
+`.env`, `uv run --env-file .env --no-sync` can load it without shell execution
+or displaying its values. Otherwise supply process configuration privately.
+Do not put credentials in commands,
+logs or chat. Run without Confident AI upload credentials:
+
+```sh
+HR_RUN_SQL_AGENT_EVALS=1 DEEPEVAL_DISABLE_DOTENV=1 DEEPEVAL_DISABLE_LEGACY_KEYFILE=1 DEEPEVAL_TELEMETRY_OPT_OUT=YES uv run --no-sync deepeval test run evals/test_sql_agent_eval.py -k live
+```
+
+The live suite runs eight scenarios three times each. It checks actual branch
+outcomes, exact fixture totals, dates, units and empty-result safety; it does not
+measure router accuracy or document citation quality. DEV-98 owns the broader
+reporting numerical correctness/isolation milestone.
+
+DEV-97 remains **Pending** on 2026-12-02: the owner authorized private `.env`
+credential loading and all 24 live cases were attempted, but the suite failed
+before report-tool execution because Google generation was unavailable. A
+direct metadata check accepted the key and found the configured model (HTTP
+200); both native SDK and direct REST generation probes returned HTTP 503,
+with REST status `UNAVAILABLE`. No live quality pass is claimed. The outage
+eval additionally requires a failed `run_report` attempt, so a model-provider
+failure cannot count as successful reporting-outage coverage. Rerun the live
+suite when the provider recovers; retain the same model, deadline and gates.
+Offline evals passed 9/9;
+the Gemini wire contract and four new actual-role integration cases passed.
+The macOS regression run passed 1,020 tests, with its 20 Linux-only cases
+subsequently passing in the existing Linux test image. Fresh disposable
+PostgreSQL 17/pgvector servers used generated test credentials and were removed
+after testing. No owner secrets, existing databases, dependencies or migrations
+were changed. Existing LangSmith/DeepEval deprecation warnings remain.
+
 The local `docs/plan.md` covers the high-level and low-level design, database schema and roles, module boundaries, evaluation gates and delivery milestones.
 
 [V1 pilot scope and release targets](v1-pilot-scope.md) records the proposed question scope, reporting definitions, accountable reviewers and release targets for DEV-76. Business review and approval are pending.
