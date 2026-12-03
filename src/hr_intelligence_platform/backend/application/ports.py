@@ -222,6 +222,15 @@ class QuestionRouter(Protocol):
         ...
 
 
+class AnswerSynthesizer(Protocol):
+    """Select supported claims without access to identity, tools or storage."""
+
+    async def draft(self, question: str, execution: QuestionExecution, *,
+                    remaining_seconds: float) -> str:
+        """Return bounded untrusted JSON or raise ProviderUnavailable; cancellation propagates."""
+        ...
+
+
 class DocumentBranch(Protocol):
     """Run the bounded document agent under verified, immutable scope."""
 
