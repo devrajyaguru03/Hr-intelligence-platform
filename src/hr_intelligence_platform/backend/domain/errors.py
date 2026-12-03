@@ -37,6 +37,14 @@ class ProviderUnavailable(ApplicationError):
     """An external provider is temporarily unavailable."""
 
 
+class QuestionOverloaded(ApplicationError):
+    """Question admission exceeded a configured resource bound."""
+
+
+class QuestionDeadlineExceeded(ApplicationError):
+    """The request's useful-work deadline expired."""
+
+
 class LeaseLost(ApplicationError):
     """The worker no longer holds the current lease."""
 

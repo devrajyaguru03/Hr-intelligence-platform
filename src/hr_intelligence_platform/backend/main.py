@@ -1,5 +1,6 @@
 """Application entry point for the Company Intelligence Platform API."""
 
+import asyncio
 from collections.abc import Awaitable, Callable, AsyncIterator, Iterator
 from contextlib import ExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
@@ -24,6 +25,12 @@ from .adapters.resources import open_connector
 from .adapters.audit import PostgresAuditWriter
 from .adapters.readiness import PostgresReadiness
 from .api.documents import router as documents_router
+from .api.questions import router as questions_router
+from .api.question_limits import QuestionAdmission, QuestionLimits
+from .adapters.question_resources import open_question_service
+from .adapters.passages import PostgresPassageReader
+from .adapters.reports import PostgresReportReader
+from .application.cited_answers import CitedQuestionService
 from .application.ingest import DocumentService
 from .application.citations import CitationService
 from .application.chunking import CHUNKER_VERSION
@@ -55,7 +62,9 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
                authentication: AuthenticationService | None = None,
                readiness: ReadinessProbe | None = None,
                documents: DocumentService | None = None,
-               citations: CitationService | None = None) -> FastAPI:
+               citations: CitationService | None = None,
+               questions: CitedQuestionService | None = None,
+               question_limits: QuestionLimits | None = None) -> FastAPI:
     """Create the API, opening scoped pools during startup when adapters are supplied."""
 
     @contextmanager
@@ -64,7 +73,15 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
         if identity_config is not None and authentication is None:
             validate_identity_database_transport(environ)
         config = model_config_from_environment(environ, chat=True)
+        enabled = environ.get("HR_QUESTIONS_ENABLED", "0")
+        if enabled not in ("0", "1"):
+            raise ValueError("HR_QUESTIONS_ENABLED must be 0 or 1")
+        if enabled == "1" and questions is None and config is None:
+            raise ValueError("Questions require HR_MODELS_ENABLED=1")
+        api.state.question_admission = QuestionAdmission(
+            question_limits if question_limits is not None else QuestionLimits.from_environment(environ))
         with ExitStack() as stack:
+            stack.callback(delattr, api.state, "question_admission")
             models = (
                 stack.enter_context(open_model_resources(config, environ, chat=True))
                 if config is not None else None
@@ -75,12 +92,19 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
             application = None
             citation_operations = citations
             connectors: tuple[PostgresConnector, ...] = ()
-            if build_dependencies is not None:
+            if build_dependencies is not None or (enabled == "1" and questions is None):
                 application, retrieval, reporting = (
                     stack.enter_context(open_connector(role))
                     for role in (DatabaseRole.APPLICATION, DatabaseRole.RETRIEVAL, DatabaseRole.REPORTING)
                 )
-                dependencies = build_dependencies(application, retrieval, reporting)
+                if build_dependencies is not None:
+                    dependencies = build_dependencies(application, retrieval, reporting)
+                else:
+                    audit = PostgresAuditWriter(application)
+                    dependencies = ApiDependencies(PostgresDocumentStore(application),
+                        PostgresPassageReader(retrieval, models.embedder,
+                            config.profile(CHUNKER_VERSION), audit),
+                        PostgresReportReader(reporting, audit), models.model, audit)
                 connectors = (application, retrieval, reporting)
                 if dependencies.audit is None:
                     dependencies = replace(dependencies, audit=PostgresAuditWriter(application))
@@ -90,6 +114,10 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
                 stack.callback(delattr, api.state, "dependencies")
                 if citation_operations is None:
                     citation_operations = CitationService(dependencies.passages)
+                if enabled == "1" and questions is None:
+                    api.state.question_setup = (config, dependencies.passages,
+                        dependencies.reports, PostgresIdentityStore(application))
+                    stack.callback(delattr, api.state, "question_setup")
             if citation_operations is not None:
                 api.state.citations = citation_operations
                 stack.callback(delattr, api.state, "citations")
@@ -137,7 +165,23 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
         # Starlette bounds synchronous work with its thread capacity limiter;
         # pool startup/shutdown must not block the API event loop either.
         async with contextmanager_in_threadpool(api_resources(api)):
-            yield
+            if questions is not None:
+                api.state.questions = questions
+                try:
+                    yield
+                finally:
+                    del api.state.questions
+            elif hasattr(api.state, "question_setup"):
+                config, passages, reports, audit = api.state.question_setup
+                async with open_question_service(config, environ, passages=passages,
+                                                  reports=reports, audit=audit) as service:
+                    api.state.questions = service
+                    try:
+                        yield
+                    finally:
+                        del api.state.questions
+            else:
+                yield
 
     api = FastAPI(
         title="Company Intelligence Platform",
@@ -146,6 +190,7 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
         lifespan=lifespan,
     )
     api.include_router(documents_router)
+    api.include_router(questions_router)
     api.add_api_route("/health", health_check, methods=["GET"], tags=["health"])
     api.add_api_route("/ready", readiness_check, methods=["GET"], tags=["health"])
     api.add_exception_handler(ApplicationError, handle_error)
@@ -156,6 +201,7 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
     async def correlate(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         """Generate a server-owned correlation ID shared by audit and safe errors."""
         request.state.correlation_id = uuid4()
+        request.state.question_deadline = asyncio.get_running_loop().time() + 30.0
         try:
             response = await call_next(request)
         except Exception:
@@ -163,6 +209,8 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
             payload = ErrorResponse(correlation_id=request.state.correlation_id, message="Request failed")
             response = JSONResponse(payload.model_dump(mode="json"), status_code=500)
         response.headers["X-Correlation-ID"] = str(request.state.correlation_id)
+        if request.url.path == "/v1/questions":
+            response.headers["Cache-Control"] = "no-store"
         _log_outcome(request.state.correlation_id, response.status_code)
         return response
 

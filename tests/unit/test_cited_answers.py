@@ -252,3 +252,34 @@ def test_untrusted_adapter_value_does_not_emit_serializer_diagnostics(recwarn, c
     diagnostics = caplog.text + " ".join(str(w.message) for w in recwarn)
     assert "synthetic-secret" not in diagnostics + result.model_dump_json()
     assert "private-HR" not in diagnostics + result.model_dump_json()
+
+
+@pytest.mark.parametrize("seconds", [-1, 0.15, 60])
+def test_caller_deadline_is_shared_and_cannot_extend_service_budget(seconds):
+    async def scenario():
+        service, *_ = setup(timeout=0.3)
+        deadlines = []
+        original = service._workflow.run
+
+        async def record(*args, **kwargs):
+            deadlines.append(kwargs["deadline"])
+            return await original(*args, **kwargs)
+
+        service._workflow.run = record
+        before = asyncio.get_running_loop().time()
+        command = QuestionCommand(question="Synthetic January 2026 question")
+        if seconds < 0:
+            with pytest.raises(TimeoutError):
+                await service.ask(SCOPE, command, deadline=before + seconds)
+            assert not deadlines
+        else:
+            await service.ask(SCOPE, command, deadline=before + seconds)
+            assert before < deadlines[0] <= before + min(seconds, 0.3)
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("deadline", [float("inf"), float("nan")])
+def test_nonfinite_caller_deadline_is_rejected(deadline):
+    service, *_ = setup()
+    with pytest.raises(ValueError, match="deadline"):
+        asyncio.run(service.ask(SCOPE, QuestionCommand(question="Synthetic?"), deadline=deadline))

@@ -1,9 +1,127 @@
-# Question orchestration and verified answers (DEV-99 / DEV-100)
+# Question API, orchestration and verified answers (DEV-99 / DEV-100 / DEV-101)
 
 `open_question_service` now yields `CitedQuestionService`, whose `ask` method
 returns a final `QuestionOutcome`. The original evidence-only `QuestionService`
 and `LangGraphQuestionWorkflow` remain available for execution tests and evals.
-DEV-100 does not register the HTTP route; endpoint composition remains separate.
+DEV-101 exposes this verified service through the authenticated question endpoint.
+
+## Question HTTP API (DEV-101)
+
+`POST /v1/questions` accepts UTF-8 JSON with `question` and optional `mode`
+(`auto`, `document`, `sql`, or `both`). Questions must be nonblank, NUL-free and
+at most 8192 UTF-8 bytes. The complete streamed JSON body is capped at 65536
+bytes, allowing JSON escapes without accepting an unbounded body. Unknown fields,
+including client-supplied tenant/principal IDs, are rejected. Authentication and
+fresh membership resolution happen before the body is consumed; source capability
+checks remain in the audited workflow before model/source access.
+
+Example request body, sent with a privately supplied Bearer access token:
+
+```json
+{"question": "What was headcount in January 2026?", "mode": "sql"}
+```
+
+The response is the existing final `QuestionOutcome`: `run_id`, `route`, `status`,
+`answer`, `document_evidence`, `report_evidence`, and `branch_errors`. Status is
+`complete`, `partial`, `clarification`, or `insufficient_evidence`. No intermediate
+agent answer is exposed. The server-generated `X-Correlation-ID` equals `run_id`
+on success and the `correlation_id` field on errors. All question responses,
+including errors, carry `Cache-Control: no-store`.
+
+| Condition | HTTP status / safe message |
+| --- | --- |
+| Invalid/expired access token | 401 / Authentication required |
+| Revoked membership or missing source capability | 403 / Access denied |
+| JSON body exceeds the byte cap | 413 / Request Entity Too Large |
+| Content type is not `application/json` | 415 / Unsupported Media Type |
+| Malformed JSON or invalid fields | 422 / Invalid request |
+| Any admission limit is reached | 429 / Question limit exceeded |
+| Question/identity/provider capability is unavailable | 503 / Provider unavailable |
+| Request deadline expires | 504 / Question deadline exceeded |
+
+A source timeout inside the graph can still return a verified partial answer or
+an abstention with HTTP 200, provided finalization finishes before the HTTP
+cutoff. The 504 status means the HTTP request itself exhausted its budget.
+Client disconnect cancels unfinished work; 499 is an internal response status
+for that path, not a response a disconnected client should expect to receive.
+Other unexpected failures return the existing content-free 500 response.
+
+### Enable and configure
+
+Set `HR_QUESTIONS_ENABLED=1` and `HR_MODELS_ENABLED=1` in the deployment process.
+Use the existing OIDC configuration, provider configuration and three runtime
+DSNs: `APP_DATABASE_URL`, `RETRIEVAL_DATABASE_URL`, `REPORTING_DATABASE_URL`.
+Credentials stay in private process configuration; this code does not load `.env`.
+Missing authentication fails closed. With questions disabled, the route returns
+503 after authentication, without starting question models or question pools.
+`create_app(questions=...)` remains an explicit injection point for deterministic
+tests and custom entry-point composition.
+
+Startup opens the existing scoped pools and reader adapters. An asynchronous
+lifespan then opens the native question model and composes `CitedQuestionService`.
+Shutdown and partial startup failure close question model clients before the
+reader pools. No schema, dependency, model prompt, or agent tool list changes.
+
+| Setting | Default | Allowed range |
+| --- | --- | --- |
+| `HR_QUESTION_SCOPE_CONCURRENCY` | 2 | 1–1024 |
+| `HR_QUESTION_REQUESTS_PER_MINUTE` | 10 | 1–10000 |
+| `HR_QUESTION_CONCURRENCY` | 16 | 1–1024 |
+| `HR_QUESTION_MAX_SCOPES` | 10000 | 1–100000 |
+
+Limits belong to one app lifespan and run on its event loop. The scope key is the
+verified tenant/principal pair, never a token, question field, or model argument.
+There is no waiting queue. Accepted requests reserve a rolling-minute timestamp
+and concurrency slot; invalid requests admitted to body validation also count.
+Overload rejects immediately without starting question work or adding timestamps.
+The table drops only inactive scopes whose rate windows have fully expired.
+When the bounded table is full, new scopes receive 429; existing rate histories
+are never evicted early to admit more work. Tune limits to measured capacity.
+
+These are process-local limits. Multiple Uvicorn workers or replicas each have
+their own allowance, and process restart resets rate history. Run one worker for
+the pilot's stated limits. Shared deployment-wide enforcement requires a reviewed
+follow-up; these limits are not an ingress firewall or unauthenticated DoS guard.
+
+### Deadlines and disconnects
+
+The existing correlation middleware establishes one monotonic deadline 30 seconds
+from request entry. Authentication time and body reading consume that budget;
+the question service can shorten it but cannot restart or extend it. Authentication
+uses its existing bounded synchronous I/O; an expired request starts no model work
+when it reaches the endpoint. The service propagates remaining time to the graph,
+branches, final synthesis and evidence refresh.
+
+After consuming the body, the handler monitors ASGI disconnect events alongside
+question execution. Disconnect, caller cancellation and HTTP deadline cancellation
+cancel unfinished children and await their cleanup, including repeated caller
+cancellation. Admission slots remain occupied during cleanup. Native async model
+calls cancel directly. Existing synchronous database threads retain their owner
+until bounded I/O releases the transaction and pool checkout. No new work begins
+past the useful-work deadline; cleanup can extend response wall time beyond it.
+
+No database transaction spans a model await. The API/database tests assert pool
+availability at synthesis, and disconnect a request during a real bounded query
+to confirm that the connection is returned and tenant settings reset.
+
+### Validation
+
+After implementation, run:
+
+```sh
+uv run --locked --no-sync pytest -q tests/unit
+uv run --locked --no-sync pytest -q tests/integration/test_question_api_database.py
+uv run --locked --no-sync pytest -q -m integration
+uv run --locked --no-sync pytest -q
+```
+
+Database tests need an explicitly approved disposable PostgreSQL server with the
+existing generated test-role configuration. Run the 20 Linux-only parser/pipeline
+regressions in the approved Linux image with the checksum-pinned tokenizer.
+Only synthetic data and scripted model responses are used; no paid call is needed.
+No eval needed because DEV-101 changes HTTP transport, deadlines and admission,
+rather than prompts, routing decisions, retrieval ranking or answer generation.
+Existing DEV-99/DEV-100 live-quality assessment remains independent of this issue.
 
 ## Verified answers (DEV-100)
 
@@ -200,9 +318,9 @@ does not read `.env` or enable live calls by default.
 
 ## Known boundaries and follow-up
 
-Final synthesis and combined verification are provided by DEV-100 above. The HTTP
-question route remains separate work. Do not expose intermediate execution as a
-verified answer.
+Final synthesis and combined verification are provided by DEV-100 above. DEV-101
+connects the HTTP question route to that final service. Intermediate execution is
+never exposed as a verified answer.
 
 Existing reporting RLS rechecks current membership on every read. Existing document
 reads recheck ACL/version visibility but rely on fresh authentication for membership
@@ -285,3 +403,47 @@ and the required tests then passed; application security controls were unchanged
 commit, push or PR was created. No linter or type checker is configured; none was
 added. Existing upstream LangSmith/DeepEval Python deprecation warnings remain.
 The installed versions checked were DeepEval 4.3.6 and LangChain Core 1.8.5.
+
+## DEV-101 verification evidence — 2026-12-03
+
+Assessment: **Complete**. The authenticated question endpoint, shared deadline,
+ASGI disconnect cancellation and bounded process-local admission are implemented.
+The owner approved isolated Docker verification. Tests used generated private
+credentials, restricted runtime logins, synthetic fixtures and scripted models.
+No `.env`, application database, real HR data or paid model API was used.
+
+| Check | Passed | Failed | Skipped / excluded |
+| --- | --- | --- | --- |
+| Final unit suite | 938 | 0 | 0 |
+| DEV-101 database/API cases | 5 | 0 | 0 |
+| Host integration suite | 296 | 0 | 20 Linux-only |
+| Final host regression, including health and connectors | 1288 | 0 | 20 Linux-only |
+| All Linux-only parser/pipeline cases, rerun in Linux | 20 | 0 | 0 |
+
+The suites overlap; do not add them as independent totals. All 1308 regression
+cases passed across the host and Linux runs, with no outstanding skipped required
+case. New checks cover malformed/oversized streaming JSON, forged identity fields,
+missing/expired identity, fresh membership and revocation, scoped quotas, full
+ASGI disconnect handling, repeated cancellation, admission held during cleanup,
+caller deadlines that cannot extend the service budget, stable errors, response
+contracts, source permission denial and lifespan cleanup on startup failure.
+Actual scoped database reads prove that final synthesis holds no source/audit
+connection, and disconnect during a bounded query returns the connection and
+resets transaction-local tenant settings before the request finishes.
+
+The first Linux collection stopped because the older disposable test image lacked
+Deep Agents. Synchronizing that container to the existing exported `uv.lock`
+resolved the environment mismatch; all 20 Linux cases then passed. No project
+package, lockfile, security control or application behavior was changed to bypass
+the failure. The tokenizer matched the documented SHA-256 checksum.
+
+`git diff --check`, compilation and `uv pip check` passed. No linter or type checker
+is configured; none was added. Existing LangSmith/DeepEval deprecation warnings
+remain. No eval needed because DEV-101 changes HTTP transport, deadlines and
+admission, not LLM behavior. DEV-99/DEV-100 live-quality results are not claimed by
+these deterministic checks. No branch, commit, push, PR or Linear update was made.
+
+Operational boundaries remain: quotas are process-local, bounded synchronous
+cleanup can exceed the 30-second useful-work budget, and the previously documented
+in-flight document-membership revocation policy gap needs its own database-policy
+issue. Request authentication itself remains fresh and fail-closed.
