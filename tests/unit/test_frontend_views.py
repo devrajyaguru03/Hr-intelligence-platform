@@ -46,6 +46,8 @@ def test_answer_statuses_are_usable_and_reruns_do_not_resubmit(status):
     if status == "partial":
         assert "Partial" in app.subheader[0].value
         assert "timeout" in app.warning[0].value
+        assert "Try the question again later" in app.info[0].value
+        assert "run reference" in app.info[0].value
     app.run()
     assert api.ask.call_count == 1
 
@@ -179,3 +181,29 @@ def test_report_evidence_displays_period_units_and_exact_results():
     rendered = " ".join(text.value for text in app.text)
     for expected in ["headcount", "2026-01-31", "people", "12", "observed_at"]:
         assert expected in rendered
+
+
+@pytest.mark.parametrize("reason,action", [
+    ("encrypted", "unencrypted PDF"),
+    ("image_only", "searchable PDF"),
+    ("invalid_pdf", "Export a fresh PDF"),
+    ("limit_exceeded", "smaller PDF"),
+    ("unavailable", "Contact support with the job reference"),
+])
+def test_terminal_job_reasons_give_safe_next_steps_and_stop_polling(reason, action):
+    from hr_intelligence_platform.backend.domain.indexing import JobStatus, Submission
+    app = app_for("""
+import streamlit as st
+from hr_intelligence_platform.frontend.views import documents_view
+documents_view(st.session_state['api'], st.session_state['company'])
+""")
+    submission = Submission(document_id=UUID(int=1), version_id=UUID(int=2), job_id=UUID(int=3))
+    session = app.session_state["company"]
+    session.submission = submission
+    session.progress = JobStatus(**submission.model_dump(), state="failed", reason=reason)
+    app.run()
+    app.run()
+    assert not app.exception
+    assert action in app.info[0].value
+    assert any(str(submission.job_id) in item.value for item in app.caption)
+    app.session_state["api"].job.assert_not_called()

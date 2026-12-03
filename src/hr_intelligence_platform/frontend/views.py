@@ -46,6 +46,9 @@ def ask_view(api: ApiClient, session: Session) -> None:
     st.text(answer.answer)
     for error in answer.branch_errors:
         st.warning(f"{error.branch}: {error.reason.replace('_', ' ')}")
+    if answer.status == "partial":
+        st.info("Only the available source is included. Try the question again later; "
+                "use the run reference below if you need support.")
     for index, evidence in enumerate(answer.document_evidence):
         with st.expander(f"Document evidence {index + 1} · page {evidence.page}"):
             st.text(evidence.excerpt)
@@ -104,6 +107,14 @@ def documents_view(api: ApiClient, session: Session) -> None:
         st.text(f"Indexed chunks: {progress.indexed_chunks}")
         if progress.reason:
             st.warning(f"Processing stopped: {progress.reason.replace('_', ' ')}")
+            next_steps = {
+                "encrypted": "Upload an unencrypted PDF that you are authorized to share.",
+                "image_only": "Upload a searchable PDF with selectable text; scanned images are unsupported.",
+                "invalid_pdf": "Export a fresh PDF from the original document and upload it again.",
+                "limit_exceeded": "Upload a smaller PDF with fewer pages or less content.",
+                "unavailable": "Processing could not finish. Contact support with the job reference above.",
+            }
+            st.info(next_steps[progress.reason])
         elif progress.state == "complete":
             st.success("The document is ready.")
         elif progress.state == "superseded":
