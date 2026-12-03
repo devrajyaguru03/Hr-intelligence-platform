@@ -26,6 +26,7 @@ from pydantic import Field, StringConstraints, ValidationError, field_validator
 
 from ..application.citations import CitationService
 from ..application.document_verification import ABSTENTION, verify_document_answer
+from ..application.blocking import run_blocking
 from ..application.ports import PassageReader
 from ..domain import Contract
 from ..domain.document_agent import DOCUMENT_PROMPT_REVISION, DocumentAgentResult, DocumentAgentSpan, DocumentToolCall
@@ -242,7 +243,7 @@ class _Boundary(AgentMiddleware):
 
 def _graph(model: BaseChatModel, passages: PassageReader, run: _Run) -> CompiledStateGraph:
     async def search_passages(query: str, k: int = 5) -> str:
-        evidence = await asyncio.to_thread(passages.search, run.scope, query, k)
+        evidence = await run_blocking(passages.search, run.scope, query, k)
         return run.remember(evidence, limit=k)
 
     async def get_page(document_version_id: UUID, page: int) -> str:
@@ -250,7 +251,7 @@ def _graph(model: BaseChatModel, passages: PassageReader, run: _Run) -> Compiled
         if document_id is None:
             raise InaccessibleObject()
         ref = PageRef(document_id=document_id, document_version_id=document_version_id, page=page)
-        evidence = await asyncio.to_thread(CitationService(passages).page, run.scope, ref)
+        evidence = await run_blocking(CitationService(passages).page, run.scope, ref)
         return run.remember(evidence, limit=8, ref=ref)
 
     # SDK configuration is constant and contains no run data. The private model key
@@ -329,7 +330,7 @@ class DocumentAgent:
                             ref = PageRef(document_id=item.document_id,
                                 document_version_id=item.document_version_id, page=item.page)
                             try:
-                                pages[key] = await asyncio.to_thread(CitationService(self._passages).page, scope, ref)
+                                pages[key] = await run_blocking(CitationService(self._passages).page, scope, ref)
                             except (InaccessibleObject, PermissionDenied):
                                 raise _Stop("insufficient_evidence") from None
                         if item not in pages[key]:
@@ -359,7 +360,7 @@ class DocumentAgent:
                 remaining = run.deadline - self._clock()
                 if remaining > 0:
                     async with asyncio.timeout(remaining):
-                        await asyncio.to_thread(self._observer, result, max(0.0, self._clock() - start))
+                        await run_blocking(self._observer, result, max(0.0, self._clock() - start))
             except Exception:
                 pass  # Optional telemetry must not change the result or expose exporter errors.
         return result
