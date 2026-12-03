@@ -1,5 +1,8 @@
 # Authenticated Ask and Documents (DEV-102)
 
+Employee ID and password sign-in is available with `HR_AUTH_MODE=employee`. See
+[employee login setup](employee-login.md); OIDC remains the default mode.
+
 The frontend calls the existing FastAPI API over HTTP. It does not open database
 connections, run agents, or choose a tenant. The API verifies access tokens and
 resolves current membership on every request, including every job poll and

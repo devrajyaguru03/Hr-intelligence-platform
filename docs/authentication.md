@@ -1,5 +1,8 @@
 # OIDC identity and trusted scope (DEV-83)
 
+Employee ID and password sign-in is available with `HR_AUTH_MODE=employee`. See
+[employee login setup](employee-login.md); OIDC remains the default mode.
+
 The DEV-102 [Streamlit login service](streamlit.md) performs browser sign-in and
 keeps access tokens server-side. API token verification and fresh membership
 checks described below remain authoritative.
