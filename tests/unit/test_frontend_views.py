@@ -90,11 +90,28 @@ def test_missing_configuration_fails_closed(monkeypatch):
     assert not app.text_area
 
 
+def test_first_visit_shows_signin_without_expired_session_error(monkeypatch):
+    from hr_intelligence_platform.frontend import streamlit_app
+    monkeypatch.setenv("HR_API_URL", "https://api.test")
+    monkeypatch.setenv("HR_LOGIN_PUBLIC_URL", "https://app.test")
+    monkeypatch.setenv("HR_LOGIN_SERVICE_SECRET", "s" * 32)
+    lookup = Mock()
+    monkeypatch.setattr(streamlit_app, "lookup_session", lookup)
+    app = AppTest.from_string("from hr_intelligence_platform.frontend.streamlit_app import main\nmain()")
+    app.session_state["company"] = Session()
+    app.run()
+    assert not app.exception and not app.error and not app.text_area
+    assert "Sign in" in app.info[0].value
+    assert "company" not in app.session_state
+    lookup.assert_not_called()
+
+
 def test_expired_session_clears_previous_results(monkeypatch):
     from hr_intelligence_platform.frontend import streamlit_app
     monkeypatch.setenv("HR_API_URL", "https://api.test")
     monkeypatch.setenv("HR_LOGIN_PUBLIC_URL", "https://app.test")
     monkeypatch.setenv("HR_LOGIN_SERVICE_SECRET", "s" * 32)
+    monkeypatch.setattr(streamlit_app, "_handle", lambda settings: "h" * 43)
     monkeypatch.setattr(streamlit_app, "lookup_session", Mock(side_effect=ClientError(401)))
     app = AppTest.from_string("from hr_intelligence_platform.frontend.streamlit_app import main\nmain()")
     app.session_state["company"] = Session()
@@ -118,6 +135,7 @@ def test_authenticated_entry_and_signout(monkeypatch):
         if not active[0]:
             raise ClientError(401)
         return AccessSession(token="synthetic")
+    monkeypatch.setattr(streamlit_app, "_handle", lambda settings: "h" * 43)
     monkeypatch.setattr(streamlit_app, "lookup_session", lookup)
     app = AppTest.from_string("from hr_intelligence_platform.frontend.streamlit_app import main\nmain()")
     app.run()

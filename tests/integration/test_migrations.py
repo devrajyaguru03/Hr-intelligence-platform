@@ -65,7 +65,7 @@ def test_fresh_install_repeat_and_ledger(installed) -> None:
         "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
         "WHERE n.nspname IN ('app','search') AND c.relkind='r' "
         "AND c.relrowsecurity AND c.relforcerowsecurity"
-    ).fetchone() == (10,)
+    ).fetchone() == (12,)
     assert conn.execute("SELECT to_regnamespace('reporting') IS NOT NULL").fetchone() == (True,)
 
 
