@@ -125,6 +125,11 @@ not recover the prior session's jobs automatically.
 
 ## Verification
 
+For connected screen/API/worker/database coverage and the deployed two-tenant
+acceptance checklist, see [complete user journey verification](user-journeys.md)
+(DEV-103). Terminal upload failures include a specific next step and job reference;
+partial answers explain which evidence remains and how to retry or request support.
+
 ```sh
 uv run pytest -q tests/unit/test_frontend_client.py tests/unit/test_frontend_session.py tests/unit/test_frontend_auth.py tests/unit/test_frontend_views.py
 uv run pytest -q tests/contract/test_frontend_api.py
