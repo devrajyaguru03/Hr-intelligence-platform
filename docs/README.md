@@ -1,5 +1,8 @@
 # Company Intelligence Platform
 
+Employee ID and password sign-in is available with `HR_AUTH_MODE=employee`. See
+[employee login setup](employee-login.md); OIDC remains the default mode.
+
 A company intelligence assistant designed to answer questions using authorized PDF documents and structured business data. The target system combines two Deep Agents with a Streamlit frontend, FastAPI backend and PostgreSQL with pgvector.
 
 ## Development status

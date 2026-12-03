@@ -20,6 +20,8 @@ from .adapters.identity import PostgresIdentityStore, validate_identity_database
 from .adapters.model_config import model_config_from_environment
 from .adapters.model_resources import open_model_resources
 from .adapters.oidc import OidcVerifier, oidc_config_from_environment
+from .adapters.auth_mode import auth_mode
+from .adapters.employees import PostgresEmployees
 from .adapters.postgres import DatabaseRole, PostgresConnector
 from .adapters.resources import open_connector
 from .adapters.audit import PostgresAuditWriter
@@ -70,7 +72,8 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
 
     @contextmanager
     def api_resources(api: FastAPI) -> Iterator[None]:
-        identity_config = oidc_config_from_environment(environ)
+        employee_mode = auth_mode(environ) == "employee"
+        identity_config = None if employee_mode else oidc_config_from_environment(environ)
         if identity_config is not None and authentication is None:
             validate_identity_database_transport(environ)
         config = model_config_from_environment(environ, chat=True)
@@ -146,7 +149,7 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
                 api.state.documents = document_operations
                 stack.callback(delattr, api.state, "documents")
             service = authentication
-            if service is None and identity_config is not None:
+            if service is None and (identity_config is not None or employee_mode):
                 if application is None:
                     application = stack.enter_context(open_connector(DatabaseRole.APPLICATION))
                     connectors = (application,)
@@ -155,7 +158,8 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
                     limits=httpx.Limits(max_connections=2, max_keepalive_connections=2),
                 ))
                 store = PostgresIdentityStore(application)
-                service = AuthenticationService(OidcVerifier(identity_config, client), store, store)
+                verifier = PostgresEmployees(application) if employee_mode else OidcVerifier(identity_config, client)
+                service = AuthenticationService(verifier, store, store)
             if service is not None:
                 api.state.authentication = service
                 stack.callback(delattr, api.state, "authentication")

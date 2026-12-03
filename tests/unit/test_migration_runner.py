@@ -74,6 +74,7 @@ def test_repository_revisions_are_loadable_and_contiguous() -> None:
         (7, "0007_ingestion_progress.sql"),
         (8, "0008_publication_retention.sql"),
         (9, "0009_reporting_catalog.sql"),
+        (10, "0010_employee_login.sql"),
     ]
 
 

@@ -24,6 +24,11 @@ def _handle(settings: FrontendSettings) -> str:
 
 def _identity(settings: FrontendSettings) -> str:
     handle = _handle(settings)
+    if not handle:
+        _clear()
+        st.info("Sign in with your company account to continue.")
+        st.link_button("Sign in", settings.login_url.rstrip("/") + "/login")
+        st.stop()
     identity = sha256(handle.encode()).hexdigest()
     if st.session_state.get("blocked_identity") == identity:
         st.warning("Sign in again to continue.")
