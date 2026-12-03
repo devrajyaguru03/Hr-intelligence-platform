@@ -145,6 +145,9 @@ The local `docs/plan.md` covers the high-level and low-level design, database sc
 
 ## Run the current API
 
+For the authenticated Ask and Documents interface, see
+[Streamlit setup and operation](streamlit.md).
+
 Install Python compatible with `pyproject.toml` (>=3.13, <3.16) and uv. From the repository root, run
 
 ```bash

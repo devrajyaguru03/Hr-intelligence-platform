@@ -20,6 +20,9 @@ dependencies = [
     "uvicorn==0.55.0",
     "sentencepiece==0.2.3",
     "deepagents==0.7.44",
+    "streamlit==1.67.0",
+    "authlib==1.9.11",
+    "httpx2==2.16.2",
 ]
 
 [build-system]
