@@ -1,5 +1,9 @@
 # OIDC identity and trusted scope (DEV-83)
 
+The DEV-102 [Streamlit login service](streamlit.md) performs browser sign-in and
+keeps access tokens server-side. API token verification and fresh membership
+checks described below remain authoritative.
+
 The API verifies an OIDC provider's signed JWT access token, then resolves current
 membership from PostgreSQL. A token proves identity; it never grants tenant scope
 or capabilities by itself. The existing `/health` endpoint remains public.
