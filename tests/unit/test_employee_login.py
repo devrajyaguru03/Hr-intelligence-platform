@@ -127,6 +127,39 @@ def test_csrf_origin_missing_identity_and_internal_secret(broker):
     assert client.get('/login?password=private').status_code == 400
 
 
+def test_browser_form_policy_preserves_origin_without_accepting_null_or_foreign_origins(broker):
+    """Normal browser navigation must keep Origin; opaque and forged origins still fail."""
+    client, login, _, _ = broker
+    page = client.get('/login')
+    assert page.headers['Referrer-Policy'] == 'same-origin'
+    assert page.headers['Cache-Control'] == 'no-store'
+    csrf = re.search(r'name="csrf" value="([^"]+)"', page.text)[1]
+    form = {'employee_id': 'EMP-001', 'password': PASSWORD, 'csrf': csrf}
+    for headers in [{}, {'Origin': 'null'}, {'Origin': 'https://evil.test'}]:
+        assert client.post('/login', data=form, headers=headers).status_code == 403
+    login.login.assert_not_called()
+    assert client.post('/login', data=form, headers={'Origin': 'https://app.test'},
+                       follow_redirects=False).status_code == 303
+    login.login.assert_called_once()
+
+
+def test_same_origin_does_not_bypass_missing_cookie_or_replayed_challenge(broker):
+    """Origin compatibility retains the cookie-bound single-use CSRF requirement."""
+    client, login, _, _ = broker
+    page = client.get('/login')
+    csrf = re.search(r'name="csrf" value="([^"]+)"', page.text)[1]
+    form = {'employee_id': 'EMP-001', 'password': PASSWORD, 'csrf': csrf}
+    client.cookies.clear()
+    assert client.post('/login', data=form, headers={'Origin': 'https://app.test'}).status_code == 403
+    login.login.assert_not_called()
+    page = client.get('/login')
+    form['csrf'] = re.search(r'name="csrf" value="([^"]+)"', page.text)[1]
+    assert client.post('/login', data=form, headers={'Origin': 'https://app.test'},
+                       follow_redirects=False).status_code == 303
+    assert client.post('/login', data=form, headers={'Origin': 'https://app.test'},
+                       follow_redirects=False).status_code == 403
+
+
 def test_rate_limit_recovery_and_generic_errors(broker, caplog):
     client, login, _, clock = broker
     login.login.side_effect = AuthenticationRequired()

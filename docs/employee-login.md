@@ -134,3 +134,20 @@ read-only. The subsequently added CLI provisioning test passed in the focused
 `uv pip check` and `git diff --check` passed. Existing upstream deprecation warnings
 remain. No paid model calls or evals were run. Demo health, readiness, login form
 and frontend endpoints all returned HTTP 200.
+
+## Browser form origin correction
+
+The employee login page uses `Referrer-Policy: same-origin`. Browsers serialize
+HTML form submissions with `Origin: null` under `no-referrer`; that conflicts
+with the required exact-origin check and causes an immediate 403 even for valid
+credentials. The Fetch standard defines this behavior at
+https://fetch.spec.whatwg.org/#origin-header.
+
+The correction preserves the origin on same-origin form submissions while
+withholding cross-origin referrers. It does not accept null/missing origins,
+disable CSRF, or change password verification. Regression checks cover the policy,
+foreign/missing/null origins, absent cookies and replayed challenges. An isolated
+headless Chrome reproduction confirmed both the original failure and corrected
+origin behavior using synthetic input without accessing any user browser profile.
+After restarting the login service, open a fresh `/login` page; an old form cannot
+be reused because pending challenges live in the login process's private memory.
