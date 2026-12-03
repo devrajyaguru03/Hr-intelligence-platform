@@ -56,6 +56,7 @@ def post_document_trace(client: Client, result: DocumentAgentResult, duration: f
         raise ModelConfigurationError("Invalid document telemetry configuration")
     if evaluation_run_id is not None and not isinstance(evaluation_run_id, UUID):
         raise ModelConfigurationError("Invalid evaluation run identity")
+    result = DocumentAgentResult.model_validate(result.model_dump())
     end = datetime.now(timezone.utc)
     start = end - timedelta(seconds=duration)
     root = RunTree(id=result.run_id, name="document-agent", project_name=project, ls_client=client,

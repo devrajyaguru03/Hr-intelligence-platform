@@ -3,6 +3,7 @@
 from typing import Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
+from langchain_core.callbacks import BaseCallbackHandler
 from langsmith import tracing_context
 
 from ..application.pdf_ingestion import IngestionAttempt
@@ -22,7 +23,7 @@ class IngestionState(TypedDict, total=False):
     outcome: Literal['complete', 'failed', 'retry']
 
 
-def run_ingestion(attempt: IngestionAttempt) -> Literal['complete', 'failed', 'retry']:
+def run_ingestion(attempt: IngestionAttempt, *, callbacks: tuple[BaseCallbackHandler, ...] = ()) -> Literal['complete', 'failed', 'retry']:
     """Run one bounded attempt without persistent graph state or content tracing.
 
     Storage/provider errors propagate to the worker's retry policy. Building per
@@ -74,5 +75,5 @@ def run_ingestion(attempt: IngestionAttempt) -> Literal['complete', 'failed', 'r
     # PDF text and vectors must never enter a default LangSmith exporter. The
     # existing content-free database audits remain the operational record.
     with tracing_context(enabled=False):
-        result = graph.compile().invoke({}, config={'recursion_limit': 32780, 'callbacks': []})
+        result = graph.compile().invoke({}, config={'recursion_limit': 32780, 'callbacks': list(callbacks)})
     return result['outcome']

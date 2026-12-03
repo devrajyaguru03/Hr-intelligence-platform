@@ -98,6 +98,7 @@ async def ask_question(
                 result = QuestionOutcome.model_validate(result.model_dump(warnings=False))
                 if result.run_id != request.state.correlation_id:
                     raise ProviderUnavailable()
+                request.state.telemetry_outcome = result.status
                 response.headers["Cache-Control"] = "no-store"
                 return result
         except TimeoutError:

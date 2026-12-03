@@ -13,6 +13,7 @@ from deepagents.backends import StateBackend
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ModelRequest, ModelResponse
 from langchain_core.language_models import BaseChatModel
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.outputs import ChatResult
 from langchain_core.runnables import Runnable
@@ -262,12 +263,14 @@ class SQLAgent:
     """Inject a chat model and ReportReader; isolate graph and evidence for every run."""
 
     def __init__(self, model: BaseChatModel, reports: ReportReader, *,
-                 clock: Callable[[], float] = monotonic, timeout_seconds: float = REQUEST_SECONDS) -> None:
+                 clock: Callable[[], float] = monotonic, timeout_seconds: float = REQUEST_SECONDS,
+                 callbacks: tuple[BaseCallbackHandler, ...] = ()) -> None:
         """Configure a deadline within 30 seconds; raise ValueError outside that range."""
         if not 0 < timeout_seconds <= REQUEST_SECONDS:
             raise ValueError("SQL deadline must be within 30 seconds")
         self._model, self._reports = model, reports
         self._clock, self._timeout = clock, timeout_seconds
+        self._callbacks = callbacks
 
     async def run(self, scope: TrustedScope, question: str, *, run_id: UUID) -> SQLAgentResult:
         """Return verified report evidence or a safe explicit branch outcome.
@@ -295,7 +298,8 @@ class SQLAgent:
                 async with asyncio.timeout(self._timeout):
                     graph = _graph(self._model, self._reports, run)
                     output = await graph.ainvoke({"messages": [{"role": "user", "content": question}]},
-                                                config={"recursion_limit": 32, "callbacks": []})
+                                                config={"recursion_limit": 32, "callbacks": list(self._callbacks),
+                                                        "run_name": "sql-agent"})
                     run.check()
                     last = output["messages"][-1]
                     if not isinstance(last, AIMessage) or last.tool_calls:

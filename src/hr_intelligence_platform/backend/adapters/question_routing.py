@@ -5,6 +5,7 @@ from json import dumps
 from math import isfinite
 
 from langchain_core.language_models import BaseChatModel
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langsmith import tracing_context
 
@@ -26,9 +27,10 @@ Return JSON with route and ambiguities only. Do not answer the question or call 
 class StructuredQuestionRouter:
     """Use an injected native async model so cancellation can close pending HTTP I/O."""
 
-    def __init__(self, model: BaseChatModel) -> None:
+    def __init__(self, model: BaseChatModel, *, callbacks: tuple[BaseCallbackHandler, ...] = ()) -> None:
         """Inject a lifespan-owned model; this adapter never creates provider clients."""
         self._model = model
+        self._callbacks = callbacks
 
     async def decide(self, question: str, *, remaining_seconds: float) -> RoutingDecision:
         """Return a bounded, schema-checked decision; raise safe ProviderUnavailable.
@@ -44,7 +46,7 @@ class StructuredQuestionRouter:
                     result = await self._model.ainvoke(
                         [SystemMessage(content=ROUTING_PROMPT_REVISION + "\n" + _PROMPT),
                          HumanMessage(content=dumps({"question": question}))],
-                        config={"callbacks": []}, response_mime_type="application/json",
+                        config={"callbacks": list(self._callbacks)}, response_mime_type="application/json",
                         response_json_schema=RoutingDecision.model_json_schema(),
                         http_options={"timeout": max(1, int(remaining_seconds * 1000)),
                                       "headers": {"X-Server-Timeout": "30"}},

@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable, AsyncIterator, Iterator
-from contextlib import ExitStack, asynccontextmanager, contextmanager
+from contextlib import ExitStack, asynccontextmanager, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from os import environ
 from http import HTTPStatus
@@ -28,6 +28,7 @@ from .api.documents import router as documents_router
 from .api.questions import router as questions_router
 from .api.question_limits import QuestionAdmission, QuestionLimits
 from .adapters.question_resources import open_question_service
+from .adapters.operational_telemetry import open_operational_telemetry
 from .adapters.passages import PostgresPassageReader
 from .adapters.reports import PostgresReportReader
 from .application.cited_answers import CitedQuestionService
@@ -81,9 +82,11 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
         api.state.question_admission = QuestionAdmission(
             question_limits if question_limits is not None else QuestionLimits.from_environment(environ))
         with ExitStack() as stack:
+            api.state.telemetry = stack.enter_context(open_operational_telemetry(environ))
+            stack.callback(delattr, api.state, "telemetry")
             stack.callback(delattr, api.state, "question_admission")
             models = (
-                stack.enter_context(open_model_resources(config, environ, chat=True))
+                stack.enter_context(open_model_resources(config, environ, chat=True, telemetry=api.state.telemetry))
                 if config is not None else None
             )
             if models is not None:
@@ -174,7 +177,8 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
             elif hasattr(api.state, "question_setup"):
                 config, passages, reports, audit = api.state.question_setup
                 async with open_question_service(config, environ, passages=passages,
-                                                  reports=reports, audit=audit) as service:
+                                                  reports=reports, audit=audit,
+                                                  telemetry=api.state.telemetry) as service:
                     api.state.questions = service
                     try:
                         yield
@@ -202,12 +206,19 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
         """Generate a server-owned correlation ID shared by audit and safe errors."""
         request.state.correlation_id = uuid4()
         request.state.question_deadline = asyncio.get_running_loop().time() + 30.0
-        try:
-            response = await call_next(request)
-        except Exception:
-            # Do not propagate private exceptions to server error logging.
-            payload = ErrorResponse(correlation_id=request.state.correlation_id, message="Request failed")
-            response = JSONResponse(payload.model_dump(mode="json"), status_code=500)
+        telemetry = getattr(request.app.state, "telemetry", None)
+        context = telemetry.trace("http_request", request.state.correlation_id) if telemetry else nullcontext()
+        with context as operation:
+            try:
+                response = await call_next(request)
+            except Exception:
+                # Do not propagate private exceptions to server error logging.
+                payload = ErrorResponse(correlation_id=request.state.correlation_id, message="Request failed")
+                response = JSONResponse(payload.model_dump(mode="json"), status_code=500)
+            if operation is not None:
+                operation.outcome = ("failed" if response.status_code >= 500 else
+                    "denied" if response.status_code >= 400 else
+                    getattr(request.state, "telemetry_outcome", "complete"))
         response.headers["X-Correlation-ID"] = str(request.state.correlation_id)
         if request.url.path == "/v1/questions":
             response.headers["Cache-Control"] = "no-store"
