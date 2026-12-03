@@ -164,6 +164,10 @@ def create_login_app(settings: LoginSettings | None = None, *,
     Authlib verifies ID-token signature, issuer, audience, expiry and nonce.
     API access-token authorization remains with the existing FastAPI backend.
     """
+    from ..backend.adapters.auth_mode import auth_mode
+    if settings is None and auth_mode(os.environ) == "employee":
+        from .employee_auth import create_employee_app
+        return create_employee_app()
     settings = settings or LoginSettings.from_environment()
 
     @asynccontextmanager
