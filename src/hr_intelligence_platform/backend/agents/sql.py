@@ -24,6 +24,7 @@ from langsmith import tracing_context
 from pydantic import Field, ValidationError
 
 from ..application.metric_catalog import metric_catalog, validate_report
+from ..application.blocking import run_blocking
 from ..application.ports import ReportReader
 from ..domain import Contract
 from ..domain.errors import PermissionDenied, ProviderUnavailable, ReportLimitExceeded, UnsupportedMetric
@@ -222,7 +223,7 @@ class _Boundary(AgentMiddleware):
 
 def _graph(model: BaseChatModel, reports: ReportReader, run: _Run) -> CompiledStateGraph:
     async def list_metrics() -> str:
-        values = await asyncio.to_thread(reports.catalog, run.scope)
+        values = await run_blocking(reports.catalog, run.scope)
         run.check()
         expected = metric_catalog(run.scope)
         if not isinstance(values, tuple) or len(values) > len(expected):
@@ -235,7 +236,7 @@ def _graph(model: BaseChatModel, reports: ReportReader, run: _Run) -> CompiledSt
     async def run_report(metric: str, period: Period, dimensions: tuple[str, ...] = (),
                          filters: tuple[DimensionValue, ...] = ()) -> str:
         spec = ReportSpec(metric_id=metric, period=period, dimensions=dimensions, filters=filters)
-        evidence = await asyncio.to_thread(reports.run, run.scope, spec)
+        evidence = await run_blocking(reports.run, run.scope, spec)
         run.check()
         evidence = _checked_evidence(run.scope, spec, evidence)
         index = len(run.reports)
@@ -310,7 +311,7 @@ class SQLAgent:
                     refreshed = []
                     for i in indices:
                         previous = run.reports[i]
-                        current = await asyncio.to_thread(self._reports.run, scope, previous.spec)
+                        current = await run_blocking(self._reports.run, scope, previous.spec)
                         run.check()
                         current = _checked_evidence(scope, previous.spec, current)
                         if not current.rows or current.rows != previous.rows:

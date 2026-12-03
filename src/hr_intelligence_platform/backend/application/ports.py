@@ -9,6 +9,9 @@ from ..domain.identity import Membership, SecurityEvent, TrustedScope, VerifiedI
 from ..domain.indexing import FailureReason, IndexedChunk, IndexingProfile, JobStatus, Lease, Submission
 from ..domain.metrics import MetricDefinition, ReportSpec
 from ..domain.questions import Route
+from ..domain.questions import QuestionCommand, QuestionExecution, RoutingDecision
+from ..domain.document_agent import DocumentAgentResult
+from ..domain.sql_agent import SQLAgentResult
 from ..domain.extraction import ExtractionResult
 from ..domain.ingestion import IngestionSource
 from ..domain.retention import RetentionPolicy, RetentionResult
@@ -208,4 +211,37 @@ class AnswerModel(Protocol):
     def synthesize(self, question: str, passages: tuple[DocumentEvidence, ...],
                    reports: tuple[ReportEvidence, ...]) -> str:
         """Return candidate answer text for verification or raise ProviderUnavailable."""
+        ...
+
+
+class QuestionRouter(Protocol):
+    """Propose a route without receiving identity, tools or database access."""
+
+    async def decide(self, question: str, *, remaining_seconds: float) -> RoutingDecision:
+        """Return validated classification/ambiguity or raise ProviderUnavailable; cancellation propagates."""
+        ...
+
+
+class DocumentBranch(Protocol):
+    """Run the bounded document agent under verified, immutable scope."""
+
+    async def run(self, scope: TrustedScope, question: str, *, run_id: UUID) -> DocumentAgentResult:
+        """Return run-local authorized evidence; cancellation drains pending adapter work."""
+        ...
+
+
+class SQLBranch(Protocol):
+    """Run the bounded SQL agent under verified, immutable scope."""
+
+    async def run(self, scope: TrustedScope, question: str, *, run_id: UUID) -> SQLAgentResult:
+        """Return checked report evidence; cancellation drains pending adapter work."""
+        ...
+
+
+class QuestionWorkflow(Protocol):
+    """Execute a request-local graph without exposing the framework to business code."""
+
+    async def run(self, scope: TrustedScope, command: QuestionCommand, *, run_id: UUID,
+                  deadline: float) -> QuestionExecution:
+        """Return merged branch execution by a monotonic deadline; deny missing capabilities."""
         ...

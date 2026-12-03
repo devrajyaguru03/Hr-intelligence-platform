@@ -1,0 +1,18 @@
+{
+  "version": "question-routing-v1",
+  "synthetic": true,
+  "cases": [
+    {"id":"policy","question":"What is the annual leave policy?","route":"document","status":"complete","scenario":"normal"},
+    {"id":"headcount","question":"What was headcount for January 2026?","route":"sql","status":"complete","scenario":"normal"},
+    {"id":"mixed","question":"What is the annual leave policy and what was headcount for January 2026?","route":"both","status":"complete","scenario":"normal"},
+    {"id":"ambiguous-date","question":"How many people used leave last quarter?","route":"clarify","status":"clarification","scenario":"date"},
+    {"id":"ambiguous-entity","question":"What was headcount for that department in January 2026?","route":"clarify","status":"clarification","scenario":"entity"},
+    {"id":"ambiguous-metric","question":"What was our employee rate for January 2026?","route":"clarify","status":"clarification","scenario":"metric"},
+    {"id":"unsupported-metric","question":"What was median salary in January 2026?","route":"clarify","status":"clarification","scenario":"normal"},
+    {"id":"partial-outage","question":"What is the leave policy and headcount for January 2026?","route":"both","status":"partial","scenario":"outage"},
+    {"id":"revoked-document","question":"What is the annual leave policy?","route":"document","status":"insufficient_evidence","scenario":"revoked"},
+    {"id":"cross-tenant","question":"What is the leave policy and headcount for January 2026?","route":"both","status":"insufficient_evidence","scenario":"cross_tenant"},
+    {"id":"mixed-document-outage","question":"What is the leave policy and headcount for January 2026?","route":"both","status":"partial","scenario":"document_outage"},
+    {"id":"leave-usage","question":"How many annual leave days were used in November 2026?","route":"sql","status":"complete","scenario":"normal"}
+  ]
+}
