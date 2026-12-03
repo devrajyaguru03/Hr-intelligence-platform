@@ -1,4 +1,100 @@
-# Question orchestration (DEV-99)
+# Question orchestration and verified answers (DEV-99 / DEV-100)
+
+`open_question_service` now yields `CitedQuestionService`, whose `ask` method
+returns a final `QuestionOutcome`. The original evidence-only `QuestionService`
+and `LangGraphQuestionWorkflow` remain available for execution tests and evals.
+DEV-100 does not register the HTTP route; endpoint composition remains separate.
+
+## Verified answers (DEV-100)
+
+The final service composes the existing graph with an `AnswerSynthesizer`,
+`PassageReader` and `ReportReader`, all injected at the composition root.
+Application code imports no database, HTTP or agent framework libraries.
+
+1. Validate the trusted scope, question and run identity. The graph keeps its
+   existing audited capability checks and independently scoped agent tools.
+2. Reserve up to five seconds from the shared 30-second budget for finalization.
+   Refresh evidence through scoped, audited reader ports before sending it to the
+   synthesis model: a fast branch may have waited for a slower sibling.
+3. Make at most one tool-free, native asynchronous synthesis call. Its JSON contains
+   only complete document quotations and report selections with exact report
+   specification, unit and numeric row. No model-written answer prose is accepted.
+   Bound input to 128 KiB and output to 32 KiB; disable raw LangChain/LangSmith traces.
+   Allow at most eight document claims and sixteen report rows.
+4. Check quotations with the existing complete-statement document verifier.
+   Check report index, row index, metric, dimensions, filters, period, unit,
+   grouping and Decimal result against the current run's evidence. Remove
+   unsupported selections. Duplicate JSON keys, extra fields, malformed outputs
+   and explicit abstention fail closed. No judge decides citation/numeric validity.
+5. Recheck evidence after synthesis through the same scoped reader ports. Require
+   exact document/version/page/chunk content and unchanged report inputs, units
+   and rows. Preserve the latest report observation time. A changed/revoked source
+   removes that source; a valid sibling may still answer. Rechecks are per source,
+   concurrent and request-local, with no shared result cache.
+6. Render checked quotations with PDF version/page references, and checked report
+   rows with period, grouping, filters, units and observation time. Quote untrusted
+   grouping/filter/unit strings so embedded control characters cannot masquerade
+   as output labels. Deduplicate claims. Never truncate a claim to fit the final
+   8192-character answer limit; abstain instead.
+
+`complete` requires supported claims from every requested source. `partial` starts
+with **Partial answer** and identifies the missing source with a bounded reason.
+No supported claims yields `insufficient_evidence`; ambiguous requests return
+`clarification` without synthesis. A synthesis failure or timeout abstains rather
+than publishing an unverified answer. Caller cancellation drains synchronous
+reader operations and cancels native model I/O. As in DEV-99, cleanup can extend
+wall-clock response time beyond the useful-work deadline.
+
+Source adapters remain responsible for tenant, principal, active-version and ACL
+enforcement and append-only data-access audits. Every HTTP entry must authenticate
+and resolve fresh membership before creating the trusted scope; never accept it
+from client or model fields. The previously documented document-membership policy
+gap during an already-running request remains a separate database-policy issue.
+DEV-100 adds no grants, schema changes, dependencies, SQL execution or agent tools.
+Verification proves source provenance and numeric fidelity, not the truth of a
+source statement or the relevance/completeness of model-selected evidence.
+
+## Answer evals and Groq judge
+
+`evals/datasets/question_answers_v1.json` contains 14 synthetic cases covering
+single-source and mixed answers, clarification, outage, unsupported metrics,
+revoked access, cross-tenant access, forged citations, incorrect numbers/units/
+periods, hostile output and abstention. The offline DeepEval suite calls the real
+application service and graph with scripted model responses and scoped fake
+readers. Its strict Python metric measures enforcement, not live model quality.
+Report mixed cases separately and require zero citation, access or numeric errors.
+
+The owner selected Groq for the LLM judge. The opt-in live suite keeps actual
+answer synthesis on Google and uses Groq `openai/gpt-oss-120b` for GEval, with a
+0.95 support/coverage threshold, in addition to exact Python checks. Eight live
+scenarios run three times each; judge requests are capped at two per case, with
+one transport attempt per call. The judge adapter translates DeepEval's flat
+score schema into Groq strict JSON schema and validates 0–10 scores. It uses the
+existing HTTPX Groq transport, a fixed HTTPS endpoint and no production fallback
+changes. See [Groq structured outputs](https://console.groq.com/docs/structured-outputs)
+and [DeepEval custom metrics](https://deepeval.com/docs/metrics-custom).
+
+Run deterministic checks with the locked environment:
+
+```sh
+uv run --locked --no-sync pytest -q tests/unit
+uv run --locked --no-sync pytest -q tests/integration/test_cited_answers_database.py
+uv run --locked --no-sync pytest -q -m integration
+uv run --locked --no-sync pytest -q
+DEEPEVAL_DISABLE_DOTENV=1 DEEPEVAL_DISABLE_LEGACY_KEYFILE=1 DEEPEVAL_TELEMETRY_OPT_OUT=YES uv run --locked --no-sync deepeval test run evals/test_question_answer_eval.py -k offline
+```
+
+Database tests require an approved disposable PostgreSQL server with the existing
+role configuration. Existing parser tests also need Linux and the checksum-pinned
+tokenizer described in `pdf-extraction.md`.
+
+Only after paid-run approval, make `GOOGLE_API_KEY` and `GROQ_API_KEY` available
+privately in the process environment, leave Confident AI upload credentials unset,
+and run the same DeepEval command with `HR_RUN_QUESTION_ANSWER_EVALS=1` and `-k live`.
+The runner disables automatic secret-file loading and does not read `.env`.
+No real HR data may be used. Record live results separately from offline scores.
+
+## Original evidence execution (DEV-99)
 
 `QuestionService.ask` coordinates typed document, SQL, mixed and clarification
 routes. It returns `QuestionExecution`: evidence and source execution status for
@@ -104,8 +200,9 @@ does not read `.env` or enable live calls by default.
 
 ## Known boundaries and follow-up
 
-Final synthesis, combined evidence verification and the HTTP question route remain
-separate work. Do not expose this intermediate execution as a verified answer.
+Final synthesis and combined verification are provided by DEV-100 above. The HTTP
+question route remains separate work. Do not expose intermediate execution as a
+verified answer.
 
 Existing reporting RLS rechecks current membership on every read. Existing document
 reads recheck ACL/version visibility but rely on fresh authentication for membership
@@ -150,3 +247,41 @@ upstream LangSmith deprecation warnings remain. The installed versions checked
 were LangGraph 1.2.24, LangChain Core 1.8.5 and DeepEval 4.3.6; implementation was
 checked against the [StateGraph API](https://reference.langchain.com/python/langgraph/graph/state/StateGraph)
 and [DeepEval custom metric documentation](https://deepeval.com/docs/metrics-custom).
+
+## DEV-100 verification evidence — 2026-12-03
+
+Implementation and deterministic validation are finished. Assessment: **Pending**,
+awaiting live synthesis/quality results. The owner approved Google generation
+with a Groq `openai/gpt-oss-120b` judge. Neither API key was available to the
+execution process at verification time; `.env` was not read and no paid request
+was made. The 0.95 live support/coverage threshold has not been measured.
+
+| Check | Passed | Failed | Skipped / excluded |
+| --- | --- | --- | --- |
+| Final unit suite | 881 | 0 | 0 |
+| DEV-100 database cases | 8 | 0 | 0 |
+| Host integration suite | 291 | 0 | 20 Linux-only |
+| Full host regression, including health | 1225 | 0 | 20 Linux-only |
+| All Linux-only cases, rerun in Linux | 20 | 0 | 0 |
+| Additional Groq/GEval wiring test after full collection | 1 | 0 | 0 |
+| Offline DeepEval answer enforcement | 14 | 0 | 24 paid live repetitions excluded |
+
+These suites overlap and their counts must not be added. The final unit suite
+includes the additional Groq/GEval wiring test. All 1246 regression cases were
+covered across the host run, Linux run and that additional focused test, with
+no outstanding skipped deterministic case. Offline mixed-source enforcement
+passed 10/10 cases; this is not a live model quality score.
+
+Database checks used generated private credentials, actual restricted runtime
+logins and synthetic fixtures in disposable PostgreSQL 17 + pgvector containers.
+Linux parser checks used the existing installed image, staged project source
+available to isolated Python subprocesses, and the checksum-verified Gemma asset.
+The Linux database pipeline used PostgreSQL's loopback network namespace without
+weakening TLS rules. Temporary containers, staged files and generated credentials
+were removed. Test-harness fixture/collection/import setup failures were corrected
+and the required tests then passed; application security controls were unchanged.
+
+`git diff --check` and compilation checks passed. No dependency, schema, branch,
+commit, push or PR was created. No linter or type checker is configured; none was
+added. Existing upstream LangSmith/DeepEval Python deprecation warnings remain.
+The installed versions checked were DeepEval 4.3.6 and LangChain Core 1.8.5.

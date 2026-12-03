@@ -13,7 +13,7 @@ from langsmith.run_helpers import get_tracing_context
 from hr_intelligence_platform.backend.adapters.question_routing import StructuredQuestionRouter
 from hr_intelligence_platform.backend.adapters.question_resources import open_question_service
 from hr_intelligence_platform.backend.adapters.model_config import ModelConfig
-from hr_intelligence_platform.backend.application.ask import QuestionService
+from hr_intelligence_platform.backend.application.cited_answers import CitedQuestionService
 from hr_intelligence_platform.backend.domain.errors import ProviderUnavailable
 from tests.unit.test_questions import Audit
 
@@ -89,7 +89,7 @@ def test_question_composition_owns_model_lifetime(monkeypatch, fails):
     monkeypatch.setattr("hr_intelligence_platform.backend.adapters.question_resources.open_document_model", model_resource)
     async def execute():
         async with open_question_service(ModelConfig(), {}, passages=object(), reports=object(), audit=Audit()) as service:
-            assert isinstance(service, QuestionService)
+            assert isinstance(service, CitedQuestionService)
             if fails:
                 raise RuntimeError("Synthetic caller failure")
     if fails:

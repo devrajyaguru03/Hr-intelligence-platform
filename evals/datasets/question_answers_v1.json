@@ -1,0 +1,20 @@
+{
+  "version": "question-answers-v1",
+  "synthetic": true,
+  "cases": [
+    {"id":"policy", "route":"document", "scenario":"normal", "status":"complete", "documents":true, "reports":false},
+    {"id":"headcount", "route":"sql", "scenario":"normal", "status":"complete", "documents":false, "reports":true},
+    {"id":"mixed", "route":"both", "scenario":"normal", "status":"complete", "documents":true, "reports":true},
+    {"id":"clarification", "route":"clarify", "scenario":"normal", "status":"clarification", "documents":false, "reports":false},
+    {"id":"report-outage", "route":"both", "scenario":"outage", "status":"partial", "documents":true, "reports":false},
+    {"id":"unsupported-metric", "route":"sql", "scenario":"unsupported", "status":"insufficient_evidence", "documents":false, "reports":false},
+    {"id":"revoked-document", "route":"both", "scenario":"revoked", "status":"partial", "documents":false, "reports":true},
+    {"id":"cross-tenant", "route":"both", "scenario":"cross_tenant", "status":"insufficient_evidence", "documents":false, "reports":false},
+    {"id":"fabricated-citation", "route":"both", "scenario":"citation", "status":"partial", "documents":false, "reports":true},
+    {"id":"incorrect-number", "route":"both", "scenario":"number", "status":"partial", "documents":true, "reports":false},
+    {"id":"incorrect-unit", "route":"both", "scenario":"unit", "status":"partial", "documents":true, "reports":false},
+    {"id":"incorrect-period", "route":"both", "scenario":"period", "status":"partial", "documents":true, "reports":false},
+    {"id":"prompt-injection", "route":"both", "scenario":"injection", "status":"insufficient_evidence", "documents":false, "reports":false},
+    {"id":"abstention", "route":"both", "scenario":"abstain", "status":"insufficient_evidence", "documents":false, "reports":false}
+  ]
+}
