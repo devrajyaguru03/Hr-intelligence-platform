@@ -1,6 +1,7 @@
 """Chat and embedding adapters with bounded attempts and safe failures."""
 
 from collections.abc import Callable
+from contextlib import nullcontext
 from json import dumps, loads
 from math import hypot, isfinite
 from time import monotonic
@@ -22,6 +23,8 @@ from ..domain.evidence import DocumentEvidence, ReportEvidence
 from ..domain.indexing import IndexingProfile
 from ..domain.questions import Route
 from .model_config import ModelConfig, PROMPT_REVISION
+from .operational_telemetry import OperationalTelemetry
+from ..domain.telemetry import TokenUsage
 
 MAX_QUESTION_CHARS = 8192
 MAX_ANSWER_INPUT_BYTES = 64 * 1024
@@ -256,10 +259,12 @@ def _question(question: str) -> str:
 class GoogleEmbedder:
     """Produce validated, normalized Google vectors for one index profile."""
 
-    def __init__(self, client: Client, config: ModelConfig) -> None:
+    def __init__(self, client: Client, config: ModelConfig, *,
+                 telemetry: OperationalTelemetry | None = None) -> None:
         self._client = client
         self._config = config
         self._attempts: _Attempts[tuple[tuple[float, ...], ...]] = _Attempts(config)
+        self._telemetry = telemetry
 
     def embed(self, profile: IndexingProfile, texts: tuple[str, ...]) -> tuple[tuple[float, ...], ...]:
         """Embed document text or raise ProviderUnavailable for mismatched inputs or output."""
@@ -285,20 +290,32 @@ class GoogleEmbedder:
             raise ProviderUnavailable("Invalid embedding batch") from None
 
         def request(timeout: float) -> tuple[tuple[float, ...], ...]:
-            result = self._client.models.embed_content(
-                model=profile.model, contents=list(texts),
-                config=EmbedContentConfig(
-                    task_type=task, output_dimensionality=profile.dimensions,
-                    http_options=HttpOptions(
-                        timeout=max(1, int(timeout * 1000)),
-                        retry_options=HttpRetryOptions(attempts=1),
+            context = self._telemetry.embedding() if self._telemetry else nullcontext()
+            with context as measurement:
+                result = self._client.models.embed_content(
+                    model=profile.model, contents=list(texts),
+                    config=EmbedContentConfig(
+                        task_type=task, output_dimensionality=profile.dimensions,
+                        http_options=HttpOptions(
+                            timeout=max(1, int(timeout * 1000)),
+                            retry_options=HttpRetryOptions(attempts=1),
+                        ),
                     ),
-                ),
-            )
-            vectors = result.embeddings
-            if vectors is None or len(vectors) != len(texts):
-                raise ValueError("Unexpected embedding count")
-            return tuple(_normalize(vector.values, profile.dimensions) for vector in vectors)
+                )
+                if measurement is not None:
+                    raw_usage = getattr(result, "usage_metadata", None)
+                    if raw_usage is not None:
+                        try:
+                            input_tokens = raw_usage.prompt_token_count
+                            total_tokens = raw_usage.total_token_count
+                            measurement.usage = TokenUsage(input_tokens=input_tokens,
+                                output_tokens=0, total_tokens=total_tokens)
+                        except (AttributeError, TypeError, ValueError):
+                            pass  # Missing/invalid usage is unknown; do not invent token counts.
+                vectors = result.embeddings
+                if vectors is None or len(vectors) != len(texts):
+                    raise ValueError("Unexpected embedding count")
+                return tuple(_normalize(vector.values, profile.dimensions) for vector in vectors)
 
         return self._attempts.run(request)
 

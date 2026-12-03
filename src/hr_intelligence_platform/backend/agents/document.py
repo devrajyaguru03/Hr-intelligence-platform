@@ -13,6 +13,7 @@ from deepagents.backends import StateBackend
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ModelRequest, ModelResponse
 from langchain_core.language_models import BaseChatModel
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.outputs import ChatResult
 from langchain_core.runnables import Runnable
@@ -281,12 +282,14 @@ class DocumentAgent:
     def __init__(self, model: BaseChatModel, passages: PassageReader, *,
                  clock: Callable[[], float] = monotonic,
                  timeout_seconds: float = REQUEST_SECONDS,
-                 observer: Callable[[DocumentAgentResult, float], object] | None = None) -> None:
+                 observer: Callable[[DocumentAgentResult, float], object] | None = None,
+                 callbacks: tuple[BaseCallbackHandler, ...] = ()) -> None:
         """Configure a deadline up to 30 seconds and optional metadata-only observer."""
         if not 0 < timeout_seconds <= REQUEST_SECONDS:
             raise ValueError("Document deadline must be within 30 seconds")
         self._model, self._passages = model, passages
         self._clock, self._timeout, self._observer = clock, timeout_seconds, observer
+        self._callbacks = callbacks
 
     async def run(self, scope: TrustedScope, question: str, *, run_id: UUID) -> DocumentAgentResult:
         """Return source-verified quotations or safe failure; deny missing read capability.
@@ -314,7 +317,8 @@ class DocumentAgent:
                 async with asyncio.timeout(self._timeout):
                     graph = _graph(self._model, self._passages, run)
                     output = await graph.ainvoke({"messages": [{"role": "user", "content": question}]},
-                                                config={"recursion_limit": 32, "callbacks": []})
+                                                config={"recursion_limit": 32, "callbacks": list(self._callbacks),
+                                                        "run_name": "document-agent"})
                     run.check()
                     last = output["messages"][-1]
                     if not isinstance(last, AIMessage) or last.tool_calls or not last.text.strip() or len(last.text) > 8192:

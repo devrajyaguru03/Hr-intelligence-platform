@@ -5,6 +5,7 @@ from typing import TypedDict
 from uuid import UUID
 
 from langgraph.graph import END, START, StateGraph
+from langchain_core.callbacks import BaseCallbackHandler
 from langsmith import tracing_context
 
 from ..application.ask import authorize_question
@@ -109,9 +110,10 @@ class LangGraphQuestionWorkflow:
     """Compose one typed graph per call; no shared state, checkpoint or raw traces."""
 
     def __init__(self, router: QuestionRouter, document: DocumentBranch, sql: SQLBranch,
-                 audit: SecurityAudit) -> None:
+                 audit: SecurityAudit, *, callbacks: tuple[BaseCallbackHandler, ...] = ()) -> None:
         """Inject narrow capabilities; agents retain their existing tool allowlists."""
         self._router, self._document, self._sql, self._audit = router, document, sql, audit
+        self._callbacks = callbacks
 
     async def run(self, scope: TrustedScope, command: QuestionCommand, *, run_id: UUID,
                   deadline: float) -> QuestionExecution:
@@ -185,5 +187,6 @@ class LangGraphQuestionWorkflow:
         with tracing_context(enabled=False):
             result = await graph.compile(checkpointer=False).ainvoke(
                 {"run_id": run_id, "question": command.question},
-                config={"callbacks": [], "recursion_limit": 8})
+                config={"callbacks": list(self._callbacks), "recursion_limit": 8,
+                        "run_name": "question-workflow"})
         return result["execution"]

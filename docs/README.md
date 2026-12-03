@@ -4,6 +4,9 @@ A company intelligence assistant designed to answer questions using authorized P
 
 ## Development status
 
+Operational tracing setup and privacy guarantees are documented in
+[Operational telemetry](telemetry.md).
+
 The current implementation includes a FastAPI health endpoint, Docker Compose for PostgreSQL 17 with pgvector, role-specific connection adapters, ordered schema migrations, database authorization policies, and OIDC authentication dependencies. Streamlit, the two Deep Agents, ingestion workflows and data API routes are planned milestones.
 
 ## Target architecture

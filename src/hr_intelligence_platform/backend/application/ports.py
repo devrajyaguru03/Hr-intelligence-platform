@@ -15,6 +15,15 @@ from ..domain.sql_agent import SQLAgentResult
 from ..domain.extraction import ExtractionResult
 from ..domain.ingestion import IngestionSource
 from ..domain.retention import RetentionPolicy, RetentionResult
+from ..domain.telemetry import OperationalTrace
+
+
+class TelemetrySink(Protocol):
+    """Accept only validated, content-free operational records."""
+
+    def emit(self, trace: OperationalTrace) -> None:
+        """Accept a trace without blocking on network I/O; optional failures are isolated."""
+        ...
 
 
 class RetentionStore(Protocol):

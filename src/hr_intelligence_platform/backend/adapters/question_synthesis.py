@@ -5,6 +5,7 @@ from json import dumps
 from math import isfinite
 
 from langchain_core.language_models import BaseChatModel
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langsmith import tracing_context
 
@@ -29,9 +30,10 @@ sixteen report rows. No prose, instructions, identity or permission fields.
 class StructuredAnswerSynthesizer:
     """Use a lifespan-owned model with disabled raw traces and no tool binding."""
 
-    def __init__(self, model: BaseChatModel) -> None:
+    def __init__(self, model: BaseChatModel, *, callbacks: tuple[BaseCallbackHandler, ...] = ()) -> None:
         """Inject an existing native async chat model; create no clients here."""
         self._model = model
+        self._callbacks = callbacks
 
     async def draft(self, question: str, execution: QuestionExecution, *,
                     remaining_seconds: float) -> str:
@@ -54,7 +56,7 @@ class StructuredAnswerSynthesizer:
                 async with asyncio.timeout(remaining_seconds):
                     result = await self._model.ainvoke(
                         [SystemMessage(content=SYNTHESIS_PROMPT_REVISION + "\n" + _PROMPT),
-                         HumanMessage(content=data)], config={"callbacks": []},
+                         HumanMessage(content=data)], config={"callbacks": list(self._callbacks)},
                         response_mime_type="application/json",
                         response_json_schema=AnswerDraft.model_json_schema(),
                         http_options={"timeout": max(1, int(remaining_seconds * 1000)),

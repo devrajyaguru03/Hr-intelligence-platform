@@ -11,6 +11,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 
 from .model_config import GOOGLE_THINKING_LEVEL, ModelConfig, ModelConfigurationError, model_key
 from .models import ChatAnswerModel, GoogleChat, GoogleEmbedder, GroqChat, StructuredChat
+from .operational_telemetry import OperationalTelemetry
 
 _GOOGLE_URL = "https://generativelanguage.googleapis.com"
 
@@ -65,6 +66,7 @@ async def open_document_model(config: ModelConfig, environment: Mapping[str, str
 @contextmanager
 def open_model_resources(
     config: ModelConfig, environment: Mapping[str, str], *, chat: bool,
+    telemetry: OperationalTelemetry | None = None,
 ) -> Iterator[ModelResources]:
     """Create only the provider capabilities the process uses and release them on exit."""
     key = model_key(environment, "GOOGLE_API_KEY")
@@ -82,4 +84,4 @@ def open_model_resources(
         if chat:
             google = stack.enter_context(open_google_chat(config, environment))
             model = ChatAnswerModel(StructuredChat(google, config, fallback=fallback))
-        yield ModelResources(GoogleEmbedder(embedding_client, config), model)
+        yield ModelResources(GoogleEmbedder(embedding_client, config, telemetry=telemetry), model)
