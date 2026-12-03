@@ -6,6 +6,7 @@ from ..domain import Contract
 from ..domain.errors import (
     ApplicationError, AuthenticationRequired, InaccessibleObject, PermissionDenied,
     ProviderUnavailable, UnsupportedMetric, UnsupportedUpload, UploadTooLarge,
+    QuestionOverloaded, QuestionDeadlineExceeded,
 )
 
 
@@ -19,6 +20,10 @@ class ErrorResponse(Contract):
 def public_error(error: ApplicationError, correlation_id: UUID) -> tuple[int, ErrorResponse]:
     """Map a failure to a status and safe payload without exposing exception details."""
     match error:
+        case QuestionOverloaded():
+            status, message = 429, "Question limit exceeded"
+        case QuestionDeadlineExceeded():
+            status, message = 504, "Question deadline exceeded"
         case AuthenticationRequired():
             status, message = 401, "Authentication required"
         case PermissionDenied():

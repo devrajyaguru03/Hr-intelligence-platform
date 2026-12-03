@@ -27,12 +27,14 @@ class CitedQuestionService:
         self._passages, self._reports, self._timeout = passages, reports, timeout_seconds
 
     async def ask(self, scope: TrustedScope, command: QuestionCommand, *,
-                  run_id: UUID | None = None) -> QuestionOutcome:
+                  run_id: UUID | None = None, deadline: float | None = None) -> QuestionOutcome:
         """Return checked citations/numbers; deny invalid identity and propagate cancellation.
 
         Routing/authorization errors retain their existing safe failure contracts.
         Synthesis failure abstains. Refresh failure removes the affected source.
         Bounded synchronous I/O drains before cancellation returns its resources.
+        An optional monotonic caller deadline can shorten, never extend, the
+        configured budget. An expired deadline raises TimeoutError before work.
         """
         if not isinstance(scope, TrustedScope) or not isinstance(command, QuestionCommand):
             raise ValueError("Verified scope and question command are required")
@@ -42,8 +44,13 @@ class CitedQuestionService:
             raise ValueError("Invalid question run identity")
         run_id = run_id or uuid4()
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + self._timeout
-        reserve = min(5.0, self._timeout / 3)
+        if deadline is not None and (not isfinite(deadline)):
+            raise ValueError("Invalid question deadline")
+        local_deadline = loop.time() + self._timeout
+        deadline = min(deadline, local_deadline) if deadline is not None else local_deadline
+        if deadline <= loop.time():
+            raise TimeoutError()
+        reserve = min(5.0, (deadline - loop.time()) / 3)
         execution = await self._workflow.run(scope, command, run_id=run_id, deadline=deadline - reserve)
         execution = QuestionExecution.model_validate(execution.model_dump(warnings=False))
         if execution.run_id != run_id:
