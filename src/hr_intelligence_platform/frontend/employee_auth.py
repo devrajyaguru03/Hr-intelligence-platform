@@ -143,7 +143,9 @@ def create_employee_app(settings: EmployeeSettings | None = None, *,
                 f'<p>{message}</p><a href="/login">Start sign-in again</a></html>',
                 status_code=response.status_code)
         request.scope["query_string"] = b""
-        response.headers.update({"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+        # no-referrer also turns a browser form POST's Origin into "null".
+        # Preserve same-origin POSTs while withholding cross-origin referrers.
+        response.headers.update({"Cache-Control": "no-store", "Referrer-Policy": "same-origin",
             "X-Correlation-ID": str(request.state.correlation_id),
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"})
