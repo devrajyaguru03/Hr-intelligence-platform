@@ -20,11 +20,24 @@ from hr_intelligence_platform.backend.adapters.models import ChatAnswerModel, St
 from hr_intelligence_platform.backend.domain.errors import ProviderUnavailable
 from hr_intelligence_platform.backend.domain.evidence import DocumentEvidence, ReportEvidence
 from hr_intelligence_platform.backend.domain.metrics import Period, ReportRow, ReportSpec
+from evals.fixtures import Split
+from evals.release_runner import CaseExecutor, RunResult, SupportJudge, run_suite
 
 CHAT_CANDIDATES: tuple[GoogleChatId | GroqChatId, ...] = (GOOGLE_CHAT_MODEL, "openai/gpt-oss-20b")
 DATASET = Path(__file__).parent / "datasets" / "model_benchmark_v1.json"
 DIMENSIONS: tuple[Literal[768, 1536], ...] = (768, 1536)
 _PASSAGE_ID = r"\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b"
+
+
+def run_release_suite(executor: CaseExecutor, *, split: Split = "development",
+                      judge: SupportJudge | None = None,
+                      model_id: str = "scripted") -> RunResult:
+    """Run the two-tenant API/worker suite with an injected isolated environment.
+
+    Keep this entry point separate from the existing provider-benchmark CLI so
+    an evaluation cannot silently make paid or privileged service calls.
+    """
+    return run_suite(executor, split=split, judge=judge, model_id=model_id)
 
 
 def load_dataset() -> dict:
@@ -134,7 +147,25 @@ def main() -> int:
     """Run and print aggregate scores, requiring explicit live invocation."""
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true", help="Permit the synthetic provider calls")
+    parser.add_argument("--release", action="store_true", help="Run the two-tenant API/worker suite")
+    parser.add_argument("--allow-database", action="store_true", help="Permit disposable database access")
+    parser.add_argument("--split", choices=("development", "held_out"), default="development")
+    parser.add_argument("--judge", action="store_true", help="Permit paid synthetic support judging")
+    parser.add_argument("--publish", action="store_true", help="Permit sanitized LangSmith publication")
+    parser.add_argument("--project", default="hr-release-evaluations")
+    parser.add_argument("--output", help="Create a private result file; existing files are refused")
+    parser.add_argument("--input-price", help="Verified USD per million input chat tokens")
+    parser.add_argument("--output-price", help="Verified USD per million output chat tokens")
+    parser.add_argument("--price-revision", help="Operator pricing revision, required with prices")
     args = parser.parse_args()
+    if args.release:
+        from evals.release_cli import release_main
+
+        try:
+            return release_main(args)
+        except Exception:
+            print("Release evaluation unavailable; check disposable test configuration.")
+            return 2
     if not args.live:
         parser.error("--live is required to call provider APIs")
     data = load_dataset()
