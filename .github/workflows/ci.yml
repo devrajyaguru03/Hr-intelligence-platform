@@ -4,6 +4,12 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_evaluation:
+        description: Run the paid held-out suite and promotion gate on this ref
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,8 +33,53 @@ jobs:
         with:
           version: "0.12.10"
       - name: Install locked dependencies
-        run: uv sync --locked --dev
+        run: uv sync --locked --dev --no-editable
       - name: Check installed dependency compatibility
         run: uv pip check
-      - name: Run deterministic health and connector tests
-        run: uv run --locked pytest -q -m "not integration"
+      - name: Build candidate wheel
+        run: uv build --wheel --out-dir dist
+      - name: Install candidate wheel
+        run: uv pip install --python .venv/bin/python --no-deps --reinstall dist/*.whl
+      - name: Run deterministic regression checks on candidate
+        run: uv run --locked --no-sync pytest -q -o pythonpath=. -m "not integration" tests evals/test_release_eval.py
+
+  release-evaluation:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_evaluation
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: release-evaluation
+    env:
+      UV_PYTHON: "3.15"
+      MIGRATION_TEST_DATABASE_URL: ${{ secrets.MIGRATION_TEST_DATABASE_URL }}
+      APP_DATABASE_URL: ${{ secrets.APP_DATABASE_URL }}
+      INGEST_DATABASE_URL: ${{ secrets.INGEST_DATABASE_URL }}
+      RETRIEVAL_DATABASE_URL: ${{ secrets.RETRIEVAL_DATABASE_URL }}
+      REPORTING_DATABASE_URL: ${{ secrets.REPORTING_DATABASE_URL }}
+      GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+      HR_TEST_TOKENIZER_PATH: ${{ vars.HR_TEST_TOKENIZER_PATH }}
+      HR_INPUT_PRICE: ${{ vars.HR_INPUT_PRICE }}
+      HR_OUTPUT_PRICE: ${{ vars.HR_OUTPUT_PRICE }}
+      HR_PRICE_REVISION: ${{ vars.HR_PRICE_REVISION }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: "0.12.10"
+      - name: Install locked dependencies
+        run: uv sync --locked --dev --no-editable
+      - name: Build and install candidate wheel
+        run: |
+          uv build --wheel --out-dir dist
+          uv pip install --python .venv/bin/python --no-deps --reinstall dist/*.whl
+      - name: Run fixed held-out suite and promotion gate
+        run: |
+          suite_status=0
+          uv run --locked --no-sync python -m evals.run --release --split held_out --allow-database --live --judge \
+            --input-price "$HR_INPUT_PRICE" --output-price "$HR_OUTPUT_PRICE" --price-revision "$HR_PRICE_REVISION" \
+            --artifact dist/*.whl --output /tmp/hr-release-candidate.json || suite_status=$?
+          uv run --locked --no-sync python -m evals.promotion check \
+            --report /tmp/hr-release-candidate.json --artifact dist/*.whl \
+            --baseline evals/accepted_release.json
+          test "$suite_status" -eq 0

@@ -225,3 +225,68 @@ Validation to perform later: malformed/oversized labels, duplicate IDs, incomple
 human review, judge failure/nonfinite scores, disagreement counts, three-repeat
 coverage, missing measurements, denied/revoked evidence, fabricated IDs and
 critical numeric failures. Verify the existing health and regression suite too.
+
+## CI and promotion — DEV-107
+
+The PR CI job builds a wheel, installs that wheel into the locked environment,
+and runs the deterministic regression suite with the source directory removed
+from pytest's import path. The manually dispatched `release-evaluation` job
+builds the candidate ref and runs the fixed, three-repeat held-out suite through
+the API, worker and disposable PostgreSQL database. Its protected GitHub
+environment must require an authorized reviewer. Configure its secrets for the
+five database connections and `GOOGLE_API_KEY`; configure its variables for the
+local tokenizer path and operator-verified chat token prices/revision. The
+database must already be migrated, empty and named `hr_test_<32 hex>`. Grant the
+workflow only access to that disposable database. Never run this job on
+unreviewed fork code or with production HR data.
+
+The paid job is **manual**: dispatch it on the reviewed candidate ref after a
+model, prompt, tool, schema or chunking change, and before release. It never
+starts from a PR event. Keep `release-evaluation` under required environment
+reviewers. Make the deterministic CI job a required branch-protection check.
+The workflow does not create or approve a release.
+
+The release command accepts `--artifact dist/<candidate>.whl` and puts its
+SHA-256 digest in the content-free report. Keep the wheel and report together.
+The promotion command checks that digest, all held-out case IDs and three
+repeats, suite failures, route/retrieval/citation/numeric measurements, and
+latency/cost against an accepted baseline. Missing measurements or any access,
+citation or critical metric failure block promotion. Failure output consists
+only of safe codes. An answer-level judge score is not a claim-level support
+measurement.
+
+After human calibration, production semantic retrieval and claim-support
+reviews, an operator can create an acceptance record from a passing live report:
+
+```sh
+uv run --locked python -m evals.promotion record \
+  --report /private/path/accepted-report.json --artifact dist/candidate.whl \
+  --calibration-review REVIEW-REF --semantic-recall-review REVIEW-REF \
+  --claim-support-review REVIEW-REF --latency-limit-ms PILOT-LIMIT \
+  --cost-limit-usd PILOT-LIMIT --output /private/path/accepted_release.json
+```
+
+Review the generated record and add it to `evals/accepted_release.json` in a
+separate, reviewed release change. It records the accepted model, prompt, lock,
+fixture and artifact hashes, the report hash, review references and measured
+pilot limits. The record command checks presence and syntax of review references;
+the reviewer must verify the underlying evidence. No baseline is checked in yet,
+so promotion fails closed until one is approved. The existing fixture/API
+disagreements described above also block a passing record. Do not edit fixture
+expectations or weaken privacy controls merely to create a baseline.
+
+For local decision inspection after a live run:
+
+```sh
+uv run --locked python -m evals.promotion check \
+  --report /private/path/candidate-report.json --artifact dist/candidate.whl \
+  --baseline evals/accepted_release.json
+```
+
+The acceptance record is an audit reference, not a cryptographic signature.
+Protect the baseline through code review and branch protection; retain the
+original report and wheel in access-controlled release storage. A later accepted
+revision requires a new reviewed record. DEV-107 implementation has not run
+pytest, a paid evaluation, Docker or a database; validate malformed reports,
+missing and duplicate cases, broken access/citation/metric observations, wheel
+mismatch, and baseline regression in the final validation phase.

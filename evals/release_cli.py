@@ -3,6 +3,7 @@
 from argparse import Namespace
 from contextlib import ExitStack
 from decimal import Decimal
+from hashlib import sha256
 from os import environ
 from pathlib import Path
 from uuid import uuid4
@@ -28,6 +29,13 @@ def release_main(args: Namespace) -> int:
         raise ValueError("A paid judge requires --live")
     if args.output and (Path(args.output).exists() or Path(args.output).is_symlink()):
         raise ValueError("Choose a new evaluation output file")
+    artifact = getattr(args, "artifact", None)
+    artifact_digest = None
+    if artifact:
+        path = Path(artifact)
+        if not path.is_file() or path.is_symlink() or path.suffix != ".whl":
+            raise ValueError("A regular candidate wheel is required")
+        artifact_digest = sha256(path.read_bytes()).hexdigest()
     dsn = environ.get("MIGRATION_TEST_DATABASE_URL")
     tokenizer = environ.get("HR_TEST_TOKENIZER_PATH")
     if not dsn or not tokenizer:
@@ -71,7 +79,11 @@ def release_main(args: Namespace) -> int:
             repeats=3 if args.live else 1, model_id=config.google_chat if config else "scripted",
             execution_kind="live_chat_synthetic_embeddings" if args.live else "scripted_enforcement",
             pricing_revision=price.revision if price else None)
-        payload = result.to_json()
+        from json import dumps, loads
+
+        report = loads(result.to_json())
+        report["artifact_sha256"] = artifact_digest
+        payload = dumps(report, sort_keys=True, indent=2)
         if args.output:
             # Exclusive creation refuses symlinks and accidental overwrites.
             import os

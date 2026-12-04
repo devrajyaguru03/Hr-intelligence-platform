@@ -154,6 +154,7 @@ def main() -> int:
     parser.add_argument("--publish", action="store_true", help="Permit sanitized LangSmith publication")
     parser.add_argument("--project", default="hr-release-evaluations")
     parser.add_argument("--output", help="Create a private result file; existing files are refused")
+    parser.add_argument("--artifact", help="Candidate wheel whose digest is bound to the release report")
     parser.add_argument("--input-price", help="Verified USD per million input chat tokens")
     parser.add_argument("--output-price", help="Verified USD per million output chat tokens")
     parser.add_argument("--price-revision", help="Operator pricing revision, required with prices")
