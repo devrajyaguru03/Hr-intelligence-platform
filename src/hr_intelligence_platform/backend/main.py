@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable, AsyncIterator, Iterator
-from contextlib import ExitStack, asynccontextmanager, contextmanager, nullcontext
+from contextlib import AsyncExitStack, ExitStack, asynccontextmanager, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from os import environ
 from http import HTTPStatus
@@ -168,7 +168,7 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
             yield
 
     @asynccontextmanager
-    async def lifespan(api: FastAPI) -> AsyncIterator[None]:
+    async def application_lifespan(api: FastAPI) -> AsyncIterator[None]:
         # Starlette bounds synchronous work with its thread capacity limiter;
         # pool startup/shutdown must not block the API event loop either.
         async with contextmanager_in_threadpool(api_resources(api)):
@@ -190,6 +190,29 @@ def create_app(build_dependencies: ApiFactory | None = None, *,
                         del api.state.questions
             else:
                 yield
+
+    @asynccontextmanager
+    async def lifespan(api: FastAPI) -> AsyncIterator[None]:
+        """Optionally host employee browser login in the API process for self-service pilots."""
+        enabled = environ.get("HR_SELF_SERVICE_ENABLED", "0")
+        if enabled not in {"0", "1"}:
+            raise ValueError("HR_SELF_SERVICE_ENABLED must be 0 or 1")
+        async with AsyncExitStack() as stack:
+            mounted = None
+            if enabled == "1":
+                if auth_mode(environ) != "employee":
+                    raise ValueError("Self-service requires employee authentication")
+                from ..frontend.employee_auth import create_employee_app
+                login = create_employee_app()
+                await stack.enter_async_context(login.router.lifespan_context(login))
+                api.mount("/", login)
+                mounted = api.router.routes[-1]
+            try:
+                await stack.enter_async_context(application_lifespan(api))
+                yield
+            finally:
+                if mounted is not None:
+                    api.router.routes.remove(mounted)
 
     api = FastAPI(
         title="Company Intelligence Platform",

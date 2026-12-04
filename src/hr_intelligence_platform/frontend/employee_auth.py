@@ -24,6 +24,7 @@ from ..backend.adapters.postgres import DatabaseRole, PostgresConnector
 from ..backend.application.auth import AuthenticationService
 from ..backend.application.employee_login import EmployeeLogin
 from ..backend.domain.employees import EmployeeCredentials
+from ..backend.domain.signup import Signup
 from ..backend.domain.errors import AuthenticationRequired, PermissionDenied
 
 
@@ -63,6 +64,10 @@ def create_employee_app(settings: EmployeeSettings | None = None, *,
                         clock: Callable[[], float] = time) -> FastAPI:
     """Create the single-replica employee broker; injected services support offline tests."""
     settings = settings or EmployeeSettings.from_environment()
+    signup_setting = os.environ.get("HR_SELF_SERVICE_ENABLED", "0")
+    if signup_setting not in {"0", "1"}:
+        raise ValueError("HR_SELF_SERVICE_ENABLED must be 0 or 1")
+    signup_enabled = signup_setting == "1"
     sessions, pending = Vault(clock), Vault(clock)
     # Mutated only on the ASGI event loop, before awaiting password verification.
     attempts: dict[str, tuple[int, float]] = {}
@@ -133,7 +138,7 @@ def create_employee_app(settings: EmployeeSettings | None = None, *,
         except Exception:
             # Credentials and request bodies must never reach framework diagnostics.
             response = failure(503, "Sign-in unavailable")
-        if request.url.path == "/login" and response.status_code >= 400:
+        if request.url.path in {"/login", "/signup"} and response.status_code >= 400:
             messages = {401: "Employee ID or password is incorrect.",
                 403: "Your sign-in form expired. Please start again.",
                 429: "Too many sign-in attempts. Please try again later."}
@@ -168,13 +173,15 @@ def create_employee_app(settings: EmployeeSettings | None = None, *,
             'color:white;font:inherit;font-weight:600;cursor:pointer}'
             'input:focus,button:focus{outline:3px solid #93c5fd;outline-offset:2px}'
             '</style><main><h1>Company Intelligence</h1>'
-            '<p>Use the employee account provided by your administrator.</p>'
+            '<p>Sign in to your private workspace.</p>'
             '<form method="post" action="/login">'
             f'<input type="hidden" name="csrf" value="{challenge}">'
-            '<p><label>Employee ID <input name="employee_id" required maxlength="32" '
-            'pattern="[A-Z0-9][A-Z0-9_-]{2,31}" autocomplete="username"></label></p>'
+            '<p><label>Email or existing employee ID <input name="employee_id" required maxlength="254" '
+            'autocomplete="username"></label></p>'
             '<p><label>Password <input name="password" type="password" required maxlength="128" '
-            'autocomplete="current-password"></label></p><button>Sign in</button></form></main></html>')
+            'autocomplete="current-password"></label></p><button>Sign in</button></form>'
+            + ('<p><a href="/signup">Create account</a></p>' if signup_enabled else '')
+            + '</main></html>')
         response.set_cookie(csrf_cookie, challenge, max_age=600, httponly=True,
                             secure=secure, samesite="strict", path="/")
         return response
@@ -193,7 +200,10 @@ def create_employee_app(settings: EmployeeSettings | None = None, *,
         if not compare_digest(csrf.encode(), str(form["csrf"]).encode()) or pending.get(csrf, consume=True) is None:
             return failure(403, "Start sign-in again")
         try:
-            credentials = EmployeeCredentials(employee_id=form["employee_id"], password=form["password"])
+            identifier = str(form["employee_id"]).strip()
+            email = Signup.normalize_email(identifier) if "@" in identifier else None
+            credentials = EmployeeCredentials(employee_id="EMAIL-LOGIN" if email else identifier,
+                                               password=form["password"])
         except ValueError:
             return failure(401, "Employee ID or password is incorrect. Start sign-in again.")
         now = clock()
@@ -202,10 +212,11 @@ def create_employee_app(settings: EmployeeSettings | None = None, *,
             del attempts[key]
         if global_attempts[1] <= now:
             global_attempts[:] = [0, now + 60]
-        count, until = attempts.get(credentials.employee_id, (0, now + 900))
+        attempt_key = email or credentials.employee_id
+        count, until = attempts.get(attempt_key, (0, now + 900))
         if count >= 5 or global_attempts[0] >= 20 or len(attempts) >= 4096:
             return failure(429, "Too many sign-in attempts. Try again later.")
-        attempts[credentials.employee_id] = (count + 1, until)
+        attempts[attempt_key] = (count + 1, until)
         global_attempts[0] += 1
         try:
             try:
@@ -214,7 +225,12 @@ def create_employee_app(settings: EmployeeSettings | None = None, *,
             except TimeoutError:
                 return failure(429, "Sign-in is busy. Try again shortly.")
             try:
-                token = await run_in_threadpool(app.state.login.login, credentials, request.state.correlation_id)
+                if email:
+                    token = await run_in_threadpool(app.state.login.login_email, email,
+                                                   credentials.password, request.state.correlation_id)
+                else:
+                    token = await run_in_threadpool(app.state.login.login, credentials,
+                                                   request.state.correlation_id)
             finally:
                 password_slots.release()
         except AuthenticationRequired:
@@ -230,6 +246,75 @@ def create_employee_app(settings: EmployeeSettings | None = None, *,
         response = RedirectResponse(settings.frontend_url, status_code=303)
         response.set_cookie(session_cookie, handle, max_age=3600, httponly=True,
                             secure=secure, samesite="lax", path="/")
+        response.delete_cookie(csrf_cookie, path="/", secure=secure, httponly=True, samesite="strict")
+        return response
+
+    @app.get("/signup")
+    async def signup_form() -> Response:
+        """Render self-service registration with an expiring one-use form challenge."""
+        if not signup_enabled:
+            return failure(404, "Not found")
+        challenge = pending.put({"purpose": "signup"}, clock() + 600)
+        response = HTMLResponse('<!doctype html><html lang="en"><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            '<title>Create account</title><main><h1>Create your account</h1>'
+            '<form method="post" action="/signup">'
+            f'<input type="hidden" name="csrf" value="{challenge}">'
+            '<p><label>Company <input name="company" required maxlength="120" autocomplete="organization"></label></p>'
+            '<p><label>Your name <input name="name" required maxlength="120" autocomplete="name"></label></p>'
+            '<p><label>Email <input name="email" type="email" required maxlength="254" autocomplete="email"></label></p>'
+            '<p><label>Job role (optional) <input name="job_role" maxlength="120"></label></p>'
+            '<p><label>Password (15–128 characters) <input name="password" type="password" '
+            'required minlength="15" maxlength="128" autocomplete="new-password"></label></p>'
+            '<button>Create account</button></form><p><a href="/login">Sign in</a></p></main></html>')
+        response.set_cookie(csrf_cookie, challenge, max_age=600, httponly=True,
+                            secure=secure, samesite="strict", path="/")
+        return response
+
+    @app.post("/signup")
+    async def signup(request: Request) -> Response:
+        """Bound signup work, validate CSRF and create a private workspace atomically."""
+        if not signup_enabled:
+            return failure(404, "Not found")
+        if request.headers.get("origin") != settings.public_url.rstrip("/"):
+            return failure(403, "Start again")
+        if request.headers.get("content-type", "").split(";")[0] != "application/x-www-form-urlencoded":
+            return failure(415, "Invalid request")
+        form = await request.form(max_fields=6, max_files=0)
+        fields = {"csrf", "email", "name", "company", "job_role", "password"}
+        if set(form) != fields or any(len(form.getlist(k)) != 1 for k in form):
+            return failure(422, "Invalid request")
+        csrf = request.cookies.get(csrf_cookie, "")
+        attempt = pending.get(csrf, consume=True)
+        if (not compare_digest(csrf.encode(), str(form["csrf"]).encode())
+                or attempt != {"purpose": "signup"}):
+            return failure(403, "Start again")
+        try:
+            profile = Signup(**{key: form[key] for key in fields if key != "csrf"})
+        except ValueError:
+            return failure(422, "Check profile and password requirements")
+        now = clock()
+        if global_attempts[1] <= now:
+            global_attempts[:] = [0, now + 60]
+        if global_attempts[0] >= 20:
+            return failure(429, "Try again later")
+        global_attempts[0] += 1
+        try:
+            async with asyncio.timeout(0.1):
+                await password_slots.acquire()
+        except TimeoutError:
+            return failure(429, "Try again later")
+        try:
+            await run_in_threadpool(app.state.login.signup, profile, request.state.correlation_id)
+        except AuthenticationRequired:
+            # Same response for existing emails avoids an account enumeration signal.
+            await run_in_threadpool(app.state.login.record, request.state.correlation_id, allowed=False)
+        finally:
+            password_slots.release()
+        response = HTMLResponse('<!doctype html><html lang="en"><meta charset="utf-8">'
+            '<title>Continue</title><h1>Continue to sign in</h1>'
+            '<p>Use your email and password. If you already have an account, use its existing password.</p>'
+            '<a href="/login">Sign in</a></html>')
         response.delete_cookie(csrf_cookie, path="/", secure=secure, httponly=True, samesite="strict")
         return response
 

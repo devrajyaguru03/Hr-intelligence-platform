@@ -26,7 +26,7 @@ def _identity(settings: FrontendSettings) -> str:
     handle = _handle(settings)
     if not handle:
         _clear()
-        st.info("Sign in with your company account to continue.")
+        st.info("Sign in or create an account to continue.")
         st.link_button("Sign in", settings.login_url.rstrip("/") + "/login")
         st.stop()
     identity = sha256(handle.encode()).hexdigest()

@@ -6,6 +6,7 @@ from typing import Protocol
 from uuid import UUID
 
 from .ports import SecurityAudit
+from ..domain.signup import Signup
 from ..domain.employees import EmployeeAccount, EmployeeCredentials
 from ..domain.errors import AuthenticationRequired
 from ..domain.identity import SecurityEvent
@@ -13,6 +14,14 @@ from ..domain.identity import SecurityEvent
 
 class EmployeeAccounts(Protocol):
     """Read accounts and manage expiring opaque sessions without exposing SQL."""
+
+    def register(self, profile: Signup, password_hash: str, correlation_id: UUID) -> str:
+        """Create one isolated account atomically or raise a safe typed error."""
+        ...
+
+    def login_id(self, email: str) -> str | None:
+        """Resolve the normalized email to an account identifier."""
+        ...
 
     def account(self, employee_id: str) -> EmployeeAccount | None:
         """Return an administrator-managed account or None; outage raises ProviderUnavailable."""
@@ -30,6 +39,10 @@ class EmployeeAccounts(Protocol):
 class PasswordVerifier(Protocol):
     """Verify passwords with a dummy hash for unknown accounts."""
 
+    def hash(self, password: str) -> str:
+        """Hash a validated signup password."""
+        ...
+
     def matches(self, password: str, encoded: str | None) -> bool:
         """Verify a bounded password without revealing whether an account exists."""
         ...
@@ -42,6 +55,19 @@ class EmployeeLogin:
                  audit: SecurityAudit) -> None:
         """Inject account storage, password verification and durable redacted audit."""
         self._accounts, self._passwords, self._audit = accounts, passwords, audit
+
+    def signup(self, profile: Signup, correlation_id: UUID) -> None:
+        """Create an account with an independently generated workspace and fixed grants."""
+        self._accounts.register(profile, self._passwords.hash(profile.password), correlation_id)
+
+    def login_email(self, email: str, password: str, correlation_id: UUID) -> str:
+        """Authenticate email accounts while preserving dummy verification on misses."""
+        employee_id = self._accounts.login_id(email)
+        if employee_id is None:
+            self._passwords.matches(password, None)
+            self.record(correlation_id, allowed=False)
+            raise AuthenticationRequired()
+        return self.login(EmployeeCredentials(employee_id=employee_id, password=password), correlation_id)
 
     def login(self, credentials: EmployeeCredentials, correlation_id: UUID) -> str:
         """Return a new private token or raise AuthenticationRequired/ProviderUnavailable."""
