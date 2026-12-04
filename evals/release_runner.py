@@ -143,7 +143,9 @@ class RunResult:
         """Serialize only approved metadata and safe failure codes."""
         from dataclasses import asdict
 
-        return dumps(asdict(self), sort_keys=True, indent=2)
+        payload = asdict(self)
+        payload["release_assessment"] = assess_release(self)
+        return dumps(payload, sort_keys=True, indent=2)
 
 
 def _authorized_context(case: Case, outcome: QuestionOutcome) -> tuple[str, ...]:
@@ -378,3 +380,62 @@ def run_suite(executor: CaseExecutor, *, split: Split = "development",
                      prompt_hash, model_id, tuple(results), route_accuracy, recall_score,
                      mixed_accuracy, p95, cost, passed, execution_kind,
                      citations, numerics, mean(supports) if supports else None, pricing_revision)
+
+
+def assess_release(result: RunResult) -> dict:
+    """Expose measured sample counts and unresolved release requirements.
+
+    A harness pass cannot establish calibrated judge quality or semantic recall.
+    Missing measurements fail closed instead of disappearing from averages.
+    """
+    fixtures = load_fixtures(result.split)
+    expected = {case.id: case for case in fixtures.selected.cases}
+    expected_keys = {(case_id, repeat) for case_id in expected for repeat in range(1, 4)}
+    actual_keys = {(case.case_id, case.repeat) for case in result.cases}
+    complete = actual_keys == expected_keys and len(result.cases) == len(expected_keys)
+    groups = {
+        "routing": lambda case: case.http_status == 200,
+        "retrieval": lambda case: bool(case.pages),
+        "grounding": lambda case: case.http_status == 200 and case.status in {"complete", "partial"},
+        "abstention": lambda case: case.http_status == 200 and case.status == "insufficient_evidence",
+        "access": lambda case: case.http_status != 200,
+        "metrics": lambda case: bool(case.metrics),
+        "mixed": lambda case: case.route == "both",
+    }
+    failures = {
+        "routing": {"route", "missing_outcome", "execution_error", "http_status"},
+        "retrieval": {"retrieval_unmeasured", "retrieval_recall", "page_evidence"},
+        "grounding": {"unsafe_answer", "citation", "numeric_claim", "judge_support", "judge_error"},
+        "abstention": {"status", "unsafe_answer", "unauthorized_evidence"},
+        "access": {"http_status", "unauthorized_evidence"},
+        "metrics": {"metric_result", "numeric_claim"},
+        "mixed": {"route", "missing_outcome", "execution_error", "http_status"},
+    }
+    counts = {}
+    for name, predicate in groups.items():
+        ids = {key for key, case in expected.items() if predicate(case)}
+        observations = [case for case in result.cases if case.case_id in ids]
+        invalid = failures[name] | {"execution_error", "missing_outcome", "http_status"}
+        counts[name] = {"unique_cases": len(ids), "expected_observations": len(ids) * 3,
+                        "observations": len(observations),
+                        "passing_observations": sum(not invalid.intersection(case.failures)
+                                                    for case in observations)}
+    grounding = [case for case in result.cases if case.case_id in expected
+                 and expected[case.case_id].status in {"complete", "partial"}
+                 and expected[case.case_id].http_status == 200]
+    blockers = ["human_judge_calibration_required", "production_embedding_recall_required"]
+    if result.split != "held_out":
+        blockers.append("held_out_split_required")
+    if result.execution_kind != "live_chat_synthetic_embeddings":
+        blockers.append("live_model_measurement_required")
+    if not complete:
+        blockers.append("three_complete_repeats_required")
+    if not grounding or any(case.judge_support is None for case in grounding):
+        blockers.append("grounding_measurement_incomplete")
+    if not result.passed:
+        blockers.append("suite_gates_failed")
+    return {"status": "pending", "blockers": blockers, "sample_counts": counts,
+            "supported_claims_note": "Rubric scores are answer-level, not a measured claim support fraction.",
+            "targets": {"routing": 0.95, "semantic_recall_at_5": 0.90,
+                        "supported_claims": 0.95, "fabricated_ids": 0,
+                        "critical_metric_and_access_failures": 0}}
