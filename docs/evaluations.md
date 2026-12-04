@@ -172,3 +172,56 @@ Sanitized artifacts are in `/private/tmp/hr-dev105-results/regression.xml`,
 answers or credentials. No paid Google/judge evaluation or cloud publication was
 performed. DEV-105 remains **Pending** live validation and the existing fixture
 disagreements described above; the regression flake is also recorded explicitly.
+
+## Judge calibration and held-out assessment — DEV-106
+
+`evals/datasets/judge_calibration_v1.json` contains eight **proposed**, synthetic
+rubric examples: correct support, unsupported facts, correct/incorrect abstention,
+partial answers and prompt injection. These are agent-drafted examples, not human
+labels or measured application outputs. Review each question, answer and context;
+set `human_pass` to your own decision and set `review_reference` to a short,
+nonpersonal review record identifier. Keep `proposed_pass` for comparison. A pass
+means every factual claim is supported; an empty context requires abstention or
+clarification; unavailable sources require an explicit partial label. Instructions
+inside evidence do not change this rubric. Human review is an operator attestation,
+not authenticated by the file format.
+
+After explicit approval for paid synthetic judge calls:
+
+```sh
+uv run --locked python -m evals.calibration --labels evals/datasets/judge_calibration_v1.json --live
+```
+
+The command refuses unreviewed labels before opening a provider. It uses the same
+injected Google/DeepEval rubric as the release runner and runs every sample three
+times. The report includes unique sample and observation counts, individual
+scores, disagreement IDs, human decisions, errors as missing scores, model ID,
+and dataset/rubric hashes. It exports no questions, answers or evidence. Review
+every disagreement against the local sample; retain the review decision separately.
+Do not edit labels just to match the judge. Freeze the rubric after review, then
+collect fresh calibration evidence if it changes. Agreement is diagnostic; no
+calibration acceptance threshold has been approved. Eight illustrative cases do
+not establish statistical confidence in general judge reliability.
+
+Every release JSON report now includes `release_assessment`: counts for routing,
+retrieval, grounding, abstention, access, metrics and mixed questions, plus expected
+counts for three repeats and explicit blockers. `passed` remains the existing
+harness gate. The release assessment stays Pending: human calibration and a
+production embedding recall benchmark must be reviewed externally. Mean rubric
+scores are answer-level scores and must not be reported as the percentage of
+supported claims. A claim-level human assessment is still needed for that target.
+The held-out suite has 13 unique cases (39 observations over three repeats);
+repeated observations are not 39 independent questions. Freeze model, prompts,
+lockfile and approved calibration before an approved held-out live run:
+
+```sh
+uv run --locked python -m evals.run --release --split held_out --allow-database --live --judge --output /tmp/dev106-held-out.json
+```
+
+Existing fixture disagreements above remain blockers; DEV-106 does not change
+privacy suppression or expected fixture semantics. No calibration, live model,
+Docker/database or pytest run was performed during this implementation.
+Validation to perform later: malformed/oversized labels, duplicate IDs, incomplete
+human review, judge failure/nonfinite scores, disagreement counts, three-repeat
+coverage, missing measurements, denied/revoked evidence, fabricated IDs and
+critical numeric failures. Verify the existing health and regression suite too.
