@@ -304,6 +304,19 @@ def _digest(path: Path) -> str:
     return sha256(path.read_bytes()).hexdigest()
 
 
+def source_digests() -> tuple[str, str]:
+    """Hash the locked dependencies and release prompt/tool source files."""
+    repo = Path(__file__).resolve().parents[1]
+    prompt_files = [repo / item for item in (
+        "src/hr_intelligence_platform/backend/adapters/question_routing.py",
+        "src/hr_intelligence_platform/backend/agents/document.py",
+        "src/hr_intelligence_platform/backend/agents/sql.py",
+        "src/hr_intelligence_platform/backend/adapters/question_synthesis.py",
+        "evals/evaluators/support.py",
+    )]
+    return _digest(repo / "uv.lock"), sha256(b"".join(path.read_bytes() for path in prompt_files)).hexdigest()
+
+
 def run_suite(executor: CaseExecutor, *, split: Split = "development",
               judge: SupportJudge | None = None, model_id: str = "scripted",
               root: Path | None = None, repeats: int = 1,
@@ -355,15 +368,7 @@ def run_suite(executor: CaseExecutor, *, split: Split = "development",
     base = root or Path(__file__).parent / "datasets" / "two_tenant_v1"
     fixture_hash = sha256((base / "manifest.json").read_bytes() +
                           (base / f"{split}.json").read_bytes()).hexdigest()
-    repo = Path(__file__).resolve().parents[1]
-    prompt_files = [repo / item for item in (
-        "src/hr_intelligence_platform/backend/adapters/question_routing.py",
-        "src/hr_intelligence_platform/backend/agents/document.py",
-        "src/hr_intelligence_platform/backend/agents/sql.py",
-        "src/hr_intelligence_platform/backend/adapters/question_synthesis.py",
-        "evals/evaluators/support.py",
-    )]
-    prompt_hash = sha256(b"".join(path.read_bytes() for path in prompt_files)).hexdigest()
+    lock_hash, prompt_hash = source_digests()
     critical = {"unauthorized_evidence", "citation", "metric_result", "numeric_claim", "http_status"}
     passed = (all(r.passed for r in results) and route_accuracy >= 0.95
               and recall_score is not None and recall_score >= 0.9
@@ -376,7 +381,7 @@ def run_suite(executor: CaseExecutor, *, split: Split = "development",
     numerics = (mean(not (invalid | {"metric_result", "numeric_claim"}).intersection(r.failures)
                      for r in metric_cases) if metric_cases else None)
     supports = [r.judge_support for r in results if r.judge_support is not None]
-    return RunResult(fixtures.manifest.revision, split, fixture_hash, _digest(repo / "uv.lock"),
+    return RunResult(fixtures.manifest.revision, split, fixture_hash, lock_hash,
                      prompt_hash, model_id, tuple(results), route_accuracy, recall_score,
                      mixed_accuracy, p95, cost, passed, execution_kind,
                      citations, numerics, mean(supports) if supports else None, pricing_revision)
