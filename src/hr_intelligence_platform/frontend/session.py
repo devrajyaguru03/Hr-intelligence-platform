@@ -31,6 +31,7 @@ class Session:
     """Private interaction state; create one instance per browser session."""
 
     answer: QuestionOutcome | None = field(default=None, repr=False)
+    question: str | None = field(default=None, repr=False)
     submission: Submission | None = None
     progress: JobStatus | None = None
     error: ClientError | None = None
@@ -40,8 +41,8 @@ class Session:
 
     def ask(self, api: CompanyApi, command: QuestionCommand) -> None:
         """Replace prior answer only on explicit submission, clearing stale errors."""
-        self.answer = None
-        self.error = None
+        self.clear_question()
+        self.question = command.question
         try:
             self.answer = api.ask(command)
         except ClientError as error:
@@ -90,6 +91,11 @@ class Session:
 
     def clear(self) -> None:
         """Erase retained company results and upload history on identity loss/change."""
+        self.clear_question()
         self.answer = self.submission = self.progress = self.error = None
         self._uploads.clear()
         self.next_poll, self.poll_delay = 0, 1
+
+    def clear_question(self) -> None:
+        """Discard the current exchange without interrupting an uploaded document job."""
+        self.question = self.answer = self.error = None

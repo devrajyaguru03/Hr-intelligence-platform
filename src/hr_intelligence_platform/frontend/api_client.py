@@ -34,6 +34,8 @@ class ClientError(Exception):
                     413: "The PDF exceeds the upload limit.",
                     415: "Choose a valid PDF file.", 422: "Check the submitted values.",
                     429: "Too many requests. Please try again later.",
+                    503: "The service could not respond. Check that the API and AI provider "
+                         "are available, or contact support with the reference below.",
                     504: "The request timed out. Please try again."}
         super().__init__(messages.get(status, "The service is unavailable. Please try again."))
 

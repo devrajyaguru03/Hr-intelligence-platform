@@ -1,5 +1,8 @@
 # Company Intelligence Platform
 
+[Self-service signup and login](self-service-login.md) describes the optional
+private-workspace pilot and combined FastAPI/login process.
+
 Employee ID and password sign-in is available with `HR_AUTH_MODE=employee`. See
 [employee login setup](employee-login.md); OIDC remains the default mode.
 

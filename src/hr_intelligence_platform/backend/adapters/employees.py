@@ -1,6 +1,9 @@
 """Least-privilege employee account and opaque-session storage."""
 
 from hashlib import sha256
+from uuid import UUID
+
+from ..domain.signup import Signup
 
 import psycopg
 from pydantic import ValidationError
@@ -19,6 +22,35 @@ class PostgresEmployees:
         if connector.role != DatabaseRole.APPLICATION:
             raise ValueError("Employee storage requires the application role")
         self._connector = connector
+
+    def register(self, profile: Signup, password_hash: str, correlation_id: UUID) -> str:
+        """Atomically create an isolated account; duplicates return a generic denial."""
+        try:
+            with self._connector.pool.connection() as conn, conn.transaction():
+                conn.execute("SET LOCAL statement_timeout = '5s'")
+                row = conn.execute(
+                    "SELECT app.register_account(%s,%s,%s,%s,%s,%s)",
+                    (profile.email, profile.name, profile.company, profile.job_role,
+                     password_hash, correlation_id),
+                ).fetchone()
+                return row[0]
+        except psycopg.errors.UniqueViolation:
+            raise AuthenticationRequired() from None
+        except psycopg.Error:
+            raise ProviderUnavailable() from None
+
+    def login_id(self, email: str) -> str | None:
+        """Resolve one normalized email under RLS without exposing profile details."""
+        try:
+            with self._connector.pool.connection() as conn, conn.transaction():
+                conn.execute("SET TRANSACTION READ ONLY")
+                conn.execute("SET LOCAL statement_timeout = '5s'")
+                conn.execute("SELECT set_config('app.login_email',%s,true)", (email,))
+                row = conn.execute("SELECT employee_id FROM app.signup_profiles WHERE email=%s",
+                                   (email,)).fetchone()
+                return row[0] if row else None
+        except psycopg.Error:
+            raise ProviderUnavailable() from None
 
     def account(self, employee_id: str) -> EmployeeAccount | None:
         """Read one bounded account; database or invalid stored data raises ProviderUnavailable."""
