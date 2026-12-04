@@ -6,7 +6,7 @@ from .postgres import PostgresConnector
 from ..domain.errors import ProviderUnavailable
 
 # Bump with every migration required by this application release.
-REQUIRED_SCHEMA_REVISION = 11
+REQUIRED_SCHEMA_REVISION = 12
 
 
 class PostgresReadiness:

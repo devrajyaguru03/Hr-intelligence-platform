@@ -52,6 +52,14 @@ def _identity(settings: FrontendSettings) -> str:
 def _documents(settings: FrontendSettings) -> None:
     # Fragments execute independently: validate session before every poll/render.
     token = _identity(settings)
+    session = st.session_state["company"]
+    if st.sidebar.button("New chat", use_container_width=True):
+        session.clear_question()
+        st.session_state["view"] = "Chat"
+    if st.sidebar.button("Chat", use_container_width=True):
+        st.session_state["view"] = "Chat"
+    if st.sidebar.button("Upload PDF", use_container_width=True):
+        st.session_state["view"] = "Documents"
     with connect(settings.api_url, token) as api:
         documents_view(api, st.session_state["company"])
     _check_denial(settings)
@@ -94,10 +102,9 @@ def main() -> None:
             st.stop()
         _clear()
         st.rerun()
-    view = st.sidebar.radio("View", ["Ask", "Documents"])
-    if view == "Ask":
+    if st.session_state.get("view", "Chat") == "Chat":
         with connect(settings.api_url, token) as api:
-            ask_view(api, st.session_state["company"])
+            ask_view(api, session)
         _check_denial(settings)
     else:
         _documents(settings)

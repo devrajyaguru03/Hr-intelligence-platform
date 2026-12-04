@@ -7,7 +7,7 @@ import streamlit as st
 from pydantic import ValidationError
 
 from hr_intelligence_platform.backend.domain.evidence import PageRef
-from hr_intelligence_platform.backend.domain.questions import QuestionCommand
+from hr_intelligence_platform.backend.domain.questions import QuestionCommand, QuestionOutcome
 from .api_client import ApiClient, ClientError, MAX_PDF_BYTES
 from .session import Session
 
@@ -21,29 +21,41 @@ def show_error(error: ClientError | None) -> None:
 
 
 def ask_view(api: ApiClient, session: Session) -> None:
-    """Submit explicit questions and display source-specific answer evidence."""
-    st.header("Ask")
-    with st.form("ask"):
-        question = st.text_area("Your question", max_chars=8192)
-        mode = st.selectbox("Sources", ["auto", "document", "sql", "both"])
-        submitted = st.form_submit_button("Ask")
-    if submitted:
+    """Render the current private exchange and submit with automatic source routing."""
+    st.caption("Answers from your authorized company documents and reports.")
+    question = st.chat_input("Ask about your company…", max_chars=8192)
+    if question:
         try:
-            command = QuestionCommand(question=question, mode=mode)
+            command = QuestionCommand(question=question)
         except ValidationError:
             st.error("Enter a question of at most 8192 UTF-8 bytes.")
         else:
             with st.spinner("Checking available evidence…"):
                 session.ask(api, command)
-    show_error(session.error)
-    answer = session.answer
-    if answer is None:
+    if session.question is None:
+        show_error(session.error)
+        st.subheader("What would you like to know?")
+        st.caption("Upload a PDF to ask about its contents, or ask about an available HR report. "
+                   "For employee counts, include a reporting period, such as November 2026.")
         return
+    with st.chat_message("user"):
+        st.text(session.question)
+    with st.chat_message("assistant"):
+        show_error(session.error)
+        if session.answer is not None:
+            _show_answer(api, session, session.answer)
+
+
+def _show_answer(api: ApiClient, session: Session, answer: QuestionOutcome) -> None:
     labels = {"complete": "Answer complete", "partial": "Partial answer — a source is unavailable",
               "clarification": "More information needed", "insufficient_evidence": "Insufficient evidence"}
-    st.subheader(labels[answer.status])
+    if answer.status != "complete":
+        st.caption(labels[answer.status])
     # Plain text prevents retrieved/model content from introducing active links or HTML.
     st.text(answer.answer)
+    if answer.status == "insufficient_evidence" and not answer.branch_errors:
+        st.info("Upload a relevant PDF and wait until it is ready, or ask about an available "
+                "company report with an explicit date range.")
     for error in answer.branch_errors:
         st.warning(f"{error.branch}: {error.reason.replace('_', ' ')}")
     if answer.status == "partial":
@@ -53,7 +65,7 @@ def ask_view(api: ApiClient, session: Session) -> None:
         with st.expander(f"Document evidence {index + 1} · page {evidence.page}"):
             st.text(evidence.excerpt)
             st.caption(f"Version: {evidence.document_version_id} · Chunk: {evidence.chunk_id}")
-            if st.button("Open current authorized page", key=f"citation-{index}"):
+            if st.button("View source page", key=f"citation-{index}"):
                 ref = PageRef(document_id=evidence.document_id,
                               document_version_id=evidence.document_version_id, page=evidence.page)
                 try:
@@ -68,7 +80,14 @@ def ask_view(api: ApiClient, session: Session) -> None:
                         st.text(chunk.excerpt)
     for index, evidence in enumerate(answer.report_evidence):
         with st.expander(f"Report evidence {index + 1} · {evidence.spec.metric_id}"):
-            st.text(evidence.model_dump_json(indent=2))
+            st.text(f"Period: {evidence.spec.period.start} to {evidence.spec.period.end}")
+            st.text(f"Unit: {evidence.unit}")
+            for item in evidence.spec.filters:
+                st.text(f"Filter: {item.dimension} = {item.value}")
+            for row in evidence.rows:
+                group = ", ".join(f"{item.dimension}: {item.value}" for item in row.group)
+                st.text(f"{group + ' · ' if group else ''}{row.result} {evidence.unit}")
+            st.caption(f"Observed: {evidence.observed_at.isoformat()} · Catalog: {evidence.catalog_version}")
     st.caption(f"Run reference: {answer.run_id}")
 
 
@@ -77,7 +96,8 @@ def documents_view(api: ApiClient, session: Session) -> None:
     st.header("Documents")
     with st.form("upload", clear_on_submit=True):
         pdf = st.file_uploader("PDF (up to 10 MiB)", type=["pdf"], max_upload_size=10)
-        revision = st.text_input("Existing document ID (optional, for a new version)")
+        with st.expander("Replace an existing document"):
+            revision = st.text_input("Existing document ID (leave empty for a new PDF)")
         submitted = st.form_submit_button("Upload PDF")
     if submitted:
         try:

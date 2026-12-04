@@ -9,7 +9,7 @@ mailbox ownership is not verified by this release.
 
 ## Setup
 
-Apply ordered migrations through 0011 using the existing deployment procedure in
+Apply ordered migrations through 0012 using the existing deployment procedure in
 [migrations.md](migrations.md). Do not give the deployment credential to the API.
 Privately configure these nonsecret settings and the existing role-scoped database
 credentials and enabled model/document settings:
@@ -52,16 +52,67 @@ Account signup does not automatically authenticate the new account. The
 continuation page leads to sign-in. Password recovery and email verification
 are not implemented. No existing account is overwritten or transferred.
 
+## Recovering from signup or sign-in failures
+
+Revision 0012 corrects generated account IDs to use uppercase hexadecimal digits,
+matching both the database constraint and the sign-in account validator. It leaves
+existing accounts and applied migration checksums unchanged. Failed registration
+transactions created no account; those visitors must create an account again
+after the deployment operator applies the correction.
+
+With the deployment credential already supplied privately in the process
+environment, run the existing migration command from the repository root:
+
+```sh
+uv run --locked python -m hr_intelligence_platform.backend.adapters.migrations
+```
+
+Restart FastAPI and any separate login service, reopen the form, create the
+account, then sign in with the same email and password. Never give the migration
+credential to FastAPI or Streamlit. Readiness now requires revision 0012.
+
+Both forms show a reference ID on failure. For unexpected failures, protected
+operator logs contain an `employee_auth_unavailable` event with the operation,
+stage and matching reference. They omit submitted fields, credentials, SQL and
+exception details. A stage such as `email_authentication` identifies the failing
+operation without asserting whether an account exists. Database outages, missing
+migrations and audit failures continue to deny access. Do not disable RLS, audit,
+password verification or form-origin checks to bypass an unavailable response.
+
 ## Pending validation
 
-Implementation is unvalidated. Pytest and evals were not run during development.
-Final validation must cover duplicate/concurrent signup rollback, isolated tenant
+Focused local verification is recorded below; broader release validation remains
+pending. Final validation must cover duplicate/concurrent signup rollback, isolated tenant
 creation, malicious/oversized form input, CSRF replay, failed passwords, login and
 signup throttling, session expiry, revoked membership, old employee IDs, API
 mount startup/shutdown, readiness and non-leakage in logs/errors. Run the existing
 health and connector regressions and actual-login RLS integration suite with
 approved disposable infrastructure. No eval needed because signup and login do
 not change LLM behavior.
+
+For the correction, also validate upgrading an existing revision-0011 database,
+fresh installation, uppercase generated IDs, signup followed by email sign-in,
+unchanged existing employee sign-in, rollback of failed registration, safe
+reference-only errors and metadata-only failure logs for both forms.
+
+## Focused local verification — 2026-12-04
+
+Applied revision 0012 to the local database using the deployment runner and
+restarted the API to load the updated code. Live HTTP checks using generated
+synthetic accounts passed: health and readiness (200), signup form and submission
+(200), wrong password rejection (401), foreign origin rejection (403), successful
+sign-in (303), frontend redirect destination (200), authenticated session lookup
+(200), logout (200) and rejection of the revoked session (401). Error pages
+included a reference ID and excluded the submitted email and password. Generated
+passwords and tokens stayed in process memory; synthetic workspaces remain in the
+local database with their verified sessions logged out.
+
+The focused pytest run passed 59 checks and found one stale expected migration
+list. After updating it to include revisions 0011 and 0012, the affected check
+passed on rerun: 60 distinct checks passed across `test_employee_login.py`,
+`test_health.py`, `test_readiness_and_errors.py` and `test_migration_runner.py`.
+Existing upstream LangSmith deprecation warnings remain. The full regression and
+isolated-database integration suites were not run. No LLM eval was needed or run.
 
 Saved conversations and follow-up context belong to the next issue. Current
 questions remain independent and previous chats do not load after sign-in.

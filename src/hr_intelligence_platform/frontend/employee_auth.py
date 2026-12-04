@@ -5,6 +5,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from hmac import compare_digest
+import logging
 import os
 from time import time
 from urllib.parse import urlsplit
@@ -26,6 +27,17 @@ from ..backend.application.employee_login import EmployeeLogin
 from ..backend.domain.employees import EmployeeCredentials
 from ..backend.domain.signup import Signup
 from ..backend.domain.errors import AuthenticationRequired, PermissionDenied
+
+
+def _log_unavailable(correlation_id: str, operation: str, stage: str) -> bool:
+    """Log fixed operation metadata only; return False if diagnostics cannot be written."""
+    try:
+        logging.getLogger(__name__).warning("employee_auth_unavailable", extra={
+            "correlation_id": correlation_id, "operation": operation, "stage": stage,
+        })
+    except Exception:
+        return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -110,6 +122,10 @@ def create_employee_app(settings: EmployeeSettings | None = None, *,
     @app.middleware("http")
     async def boundary(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         request.state.correlation_id = uuid4()
+        request.state.auth_stage = "request_validation"
+        operation = {"/login": "login", "/signup": "signup",
+                     "/internal/session": "session", "/internal/logout": "logout"}.get(
+                         request.url.path, "other")
         try:
             if request.url.query:
                 response = failure(400, "Invalid request")
@@ -134,18 +150,33 @@ def create_employee_app(settings: EmployeeSettings | None = None, *,
                     request._body = bytes(body)
                     response = await call_next(request)
             if response.status_code >= 400:
+                request.state.auth_stage = "failure_audit"
                 await run_in_threadpool(app.state.login.record, request.state.correlation_id, allowed=False)
         except Exception:
             # Credentials and request bodies must never reach framework diagnostics.
+            _log_unavailable(str(request.state.correlation_id), operation, request.state.auth_stage)
             response = failure(503, "Sign-in unavailable")
         if request.url.path in {"/login", "/signup"} and response.status_code >= 400:
-            messages = {401: "Employee ID or password is incorrect.",
-                403: "Your sign-in form expired. Please start again.",
-                429: "Too many sign-in attempts. Please try again later."}
-            message = messages.get(response.status_code, "Sign-in is unavailable. Please try again.")
+            signing_up = request.url.path == "/signup"
+            title = "Unable to create account" if signing_up else "Unable to sign in"
+            retry_path = "/signup" if signing_up else "/login"
+            retry_label = "Start account creation again" if signing_up else "Start sign-in again"
+            messages = {401: "Email, employee ID or password is incorrect.",
+                403: "Your form expired or its origin could not be verified. Please start again.",
+                404: "Account creation is unavailable.",
+                413: "The submitted form is too large.",
+                415: "The submitted form format is unsupported.",
+                422: ("Check all profile fields and use a password of 15–128 characters."
+                      if signing_up else "Check your email or employee ID and password."),
+                429: "Too many attempts. Please try again later."}
+            unavailable = ("Account creation is unavailable. Please try again."
+                           if signing_up else "Sign-in is unavailable. Please try again.")
+            message = messages.get(response.status_code, unavailable)
             response = HTMLResponse('<!doctype html><html lang="en"><meta charset="utf-8">'
-                '<title>Sign in</title><h1>Unable to sign in</h1>'
-                f'<p>{message}</p><a href="/login">Start sign-in again</a></html>',
+                '<meta name="viewport" content="width=device-width, initial-scale=1">'
+                f'<title>{title}</title><h1>{title}</h1><p>{message}</p>'
+                f'<p>Reference: {request.state.correlation_id}</p>'
+                f'<a href="{retry_path}">{retry_label}</a></html>',
                 status_code=response.status_code)
         request.scope["query_string"] = b""
         # no-referrer also turns a browser form POST's Origin into "null".
@@ -193,6 +224,7 @@ def create_employee_app(settings: EmployeeSettings | None = None, *,
             return failure(403, "Start sign-in again")
         if request.headers.get("content-type", "").split(";")[0] != "application/x-www-form-urlencoded":
             return failure(415, "Invalid request")
+        request.state.auth_stage = "login_form"
         form = await request.form(max_fields=3, max_files=0)
         if set(form) != {"employee_id", "password", "csrf"} or any(len(form.getlist(k)) != 1 for k in form):
             return failure(422, "Invalid request")
@@ -226,15 +258,18 @@ def create_employee_app(settings: EmployeeSettings | None = None, *,
                 return failure(429, "Sign-in is busy. Try again shortly.")
             try:
                 if email:
+                    request.state.auth_stage = "email_authentication"
                     token = await run_in_threadpool(app.state.login.login_email, email,
                                                    credentials.password, request.state.correlation_id)
                 else:
+                    request.state.auth_stage = "employee_authentication"
                     token = await run_in_threadpool(app.state.login.login, credentials,
                                                    request.state.correlation_id)
             finally:
                 password_slots.release()
         except AuthenticationRequired:
             return failure(401, "Employee ID or password is incorrect. Start sign-in again.")
+        request.state.auth_stage = "session_creation"
         old = sessions.get(request.cookies.get(session_cookie, ""), consume=True)
         if old:
             await run_in_threadpool(app.state.login.logout, old["token"])
@@ -280,6 +315,7 @@ def create_employee_app(settings: EmployeeSettings | None = None, *,
             return failure(403, "Start again")
         if request.headers.get("content-type", "").split(";")[0] != "application/x-www-form-urlencoded":
             return failure(415, "Invalid request")
+        request.state.auth_stage = "signup_form"
         form = await request.form(max_fields=6, max_files=0)
         fields = {"csrf", "email", "name", "company", "job_role", "password"}
         if set(form) != fields or any(len(form.getlist(k)) != 1 for k in form):
@@ -305,6 +341,7 @@ def create_employee_app(settings: EmployeeSettings | None = None, *,
         except TimeoutError:
             return failure(429, "Try again later")
         try:
+            request.state.auth_stage = "account_registration"
             await run_in_threadpool(app.state.login.signup, profile, request.state.correlation_id)
         except AuthenticationRequired:
             # Same response for existing emails avoids an account enumeration signal.
